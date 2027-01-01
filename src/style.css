@@ -1687,3 +1687,133 @@ nav button[aria-pressed="true"] {
   padding: 6px 12px;
   overflow-wrap: anywhere;
 }
+.canvas,
+.picture,
+.lane {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.canvas {
+  touch-action: none;
+}
+.picture {
+  position: absolute;
+  cursor: grab;
+}
+.picture:has(video[hidden]) {
+  display: none;
+}
+.picture:active,
+.lane:active {
+  cursor: grabbing;
+}
+.boundingBox {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1.5px #fff;
+  pointer-events: none;
+}
+.boundingBox span {
+  width: min(36px, 42%);
+  height: min(36px, 42%);
+  position: absolute;
+  pointer-events: auto;
+  color: white;
+}
+.boundingBox span:after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: white;
+  border-radius: 3px;
+  box-shadow: 0 1px 5px #000b;
+}
+[data-corner="nw"],
+[data-corner="nw"]:after {
+  left: 0;
+  top: 0;
+  cursor: nwse-resize;
+}
+[data-corner="se"],
+[data-corner="se"]:after {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+[data-corner="ne"],
+[data-corner="ne"]:after {
+  right: 0;
+  top: 0;
+  cursor: nesw-resize;
+}
+[data-corner="sw"],
+[data-corner="sw"]:after {
+  left: 0;
+  bottom: 0;
+  cursor: nesw-resize;
+}
+.studio .lane {
+  touch-action: pan-y;
+  cursor: grab;
+  transform: none;
+}
+.lane img {
+  pointer-events: none;
+}
+.lane [data-edge] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: min(22px, 25%);
+  z-index: 2;
+  display: grid;
+  align-items: center;
+  cursor: ew-resize;
+}
+.lane [data-edge]:after {
+  content: "";
+  display: block;
+  width: 4px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--tone);
+  box-shadow: 0 0 3px #0005;
+  margin-inline: 5px;
+}
+.lane [data-edge="left"] {
+  left: 0;
+}
+.lane [data-edge="right"] {
+  right: 0;
+  justify-content: end;
+}
+.lane[aria-pressed="true"] .clipTitle {
+  margin-inline: 14px;
+  max-width: calc(100% - 28px);
+}
+.zoom {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.zoom label {
+  display: grid;
+  gap: 2px;
+  cursor: default;
+}
+.zoom output {
+  font-size: 11px;
+  color: var(--sub);
+}
+.zoom input {
+  min-width: 0;
+  flex: 1;
+  height: 42px;
+}
+.zoom button {
+  color: var(--accent);
+}

@@ -14,7 +14,7 @@ An installable React and TypeScript converter and video editor. Files stay in th
 
 ## iPhone
 
-In Safari, choose a video from Photos or Files. Tap the picture to play or pause. The editor uses Web Audio for independent preview levels. Turning off Video reveals the layer underneath, or black when no layer is visible. Export size caps the longer edge at 1280 pixels for 720p or 1920 for 1080p. Choose Original for full resolution. Use Share on the result to save the MP4 to Photos when iOS offers Save Video.
+In Safari, choose a video from Photos or Files. Use Play below the preview. While paused, tap a visible video to select it. Drag the picture to reposition it or pinch with two fingers to scale around their midpoint. You can also drag a corner or open Layer for the scale slider and Reset. Drag a clip horizontally in the timeline to change its start. Drag its edge handles to trim without changing playback speed. The editor uses Web Audio for independent preview levels. Turning off Video reveals the layer underneath, or black when no layer is visible. Export size caps the longer edge at 1280 pixels for 720p or 1920 for 1080p. Choose Original for full resolution. Use Share on the result to save the MP4 to Photos when iOS offers Save Video.
 
 Pantools processes local files. The static site does not run YouTube downloaders.
 
@@ -37,3 +37,5 @@ The filmstrip and file helpers adapt [OsiVibe](https://github.com/JemaOS/osivibe
 Use the gear on the home screen to save dark mode, the size for new projects and MP3 quality. Tap Update app to check for a release. If one is available, choose Later to keep editing or Apply update and reload after saving your work. Reloading clears session files and edits.
 
 Run `node check-settings.mjs` after building to exercise update detection, offline behavior, deferral, activation and preference persistence against a temporary local server.
+
+Run `node check-gestures.mjs` against the local production preview to test touch gestures and verify video placement and sound timing in the downloaded MP4. Use `FALLBACK=1 node check-gestures.mjs` to exercise the compatibility encoder.

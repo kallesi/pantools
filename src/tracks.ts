@@ -1,3 +1,4 @@
+import { full, type Box } from "./placement";
 export type Track = {
   id: number;
   file: File;
@@ -10,7 +11,7 @@ export type Track = {
   picture: boolean;
   audible: boolean;
   gain: number;
-  inset: boolean;
+  box: Box;
 };
 export type Mix = { tracks: Track[]; size: string };
 export const lengthOf = (t: Track) => t.trim[1] - t.trim[0];
@@ -70,7 +71,7 @@ export async function importTracks(
         picture: video,
         audible: true,
         gain: video ? 1 : 0.6,
-        inset: false,
+        box: full,
       });
       if (video) start += duration;
     } finally {

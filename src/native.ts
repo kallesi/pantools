@@ -1,3 +1,4 @@
+import { isFull, pixels } from "./placement";
 import {
   AudioBufferSource,
   BufferTarget,
@@ -106,7 +107,7 @@ export async function nativeExport(
       visible.length === 1 &&
       visible[0].start === 0 &&
       lengthOf(visible[0]) === duration &&
-      !visible[0].inset
+      isFull(visible[0].box)
         ? visible[0]
         : null;
     const video = single && (await inputs.get(single)!.getPrimaryVideoTrack());
@@ -161,23 +162,22 @@ export async function nativeExport(
         const track = await inputs.get(t)!.getPrimaryVideoTrack();
         if (!track || !(await track.canDecode()))
           throw Error("Native video decoding unavailable");
-        const w = t.inset ? Math.round(width * 0.36) : width,
-          h = t.inset ? Math.round(height * 0.36) : height;
+        const { x, y, w, h } = pixels(t.box, width, height);
         const timestamps = function* () {
           for (let n = Math.ceil(t.start * 30); n / 30 < endOf(t); n++)
             yield t.trim[0] + n / 30 - t.start;
         };
         const frames = new CanvasSink(track, {
-          width: w,
-          height: h,
+          width: Math.min(width, w),
+          height: Math.min(height, h),
           fit: "contain",
           poolSize: 2,
         }).canvasesAtTimestamps(timestamps());
         layers.push({
           t,
           frames,
-          x: t.inset ? Math.round(width * 0.6) : 0,
-          y: t.inset ? Math.round(height * 0.04) : 0,
+          x,
+          y,
           w,
           h,
         });

@@ -1,3 +1,5 @@
+import { full, inset, isInset, resize } from "./placement";
+import { useLaneGestures } from "./gestures";
 import { memo, useEffect, useRef, useState } from "react";
 import * as Slider from "@radix-ui/react-slider";
 import {
@@ -14,7 +16,6 @@ import {
   Upload,
 } from "lucide-react";
 import {
-  baseVideo,
   endOf,
   importTracks,
   lengthOf,
@@ -91,6 +92,8 @@ export function Editor({
   const [selected, select] = useState(tracks[0].id);
   const t = tracks.find((t) => t.id === selected) ?? tracks[0];
   const duration = projectLength(tracks);
+  const [frozen, freeze] = useState<number>();
+  const extent = frozen ?? duration;
   const [tool, setTool] = useState("Trim");
   const transport = useRef<Transport>({
     time: 0,
@@ -119,7 +122,7 @@ export function Editor({
   }
   const panel = useRef<HTMLDivElement>(null);
   const videos = tracks.filter((c) => c.video);
-  const isFirst = t === baseVideo(tracks);
+
   const soundLabel = t.video ? "Original audio" : "Added sound";
   const [start, end] = draft ?? t.trim;
   function patch(values: Partial<Track>) {
@@ -178,15 +181,57 @@ export function Editor({
     change({ tracks: next });
     focus(next[0]);
   }
+  const gestures = useLaneGestures(
+    duration,
+    (c) => {
+      transport.current.pause();
+      setDraft(undefined);
+      select(c.id);
+      setTool("Trim");
+      freeze(duration);
+      drag(true);
+    },
+    (c, patch, at) => {
+      change({
+        tracks: tracks.map((item) =>
+          item.id === c.id ? { ...item, ...patch } : item,
+        ),
+      });
+      transport.current.seek(at);
+    },
+    () => {
+      freeze(undefined);
+      drag(false);
+    },
+  );
   return (
     <div className="studio">
-      <Player tracks={tracks} transport={transport} onPlaying={setPlaying} />
+      <Player
+        selected={t.id}
+        select={(id) => {
+          select(id);
+          setTool("Layer");
+          setDraft(undefined);
+        }}
+        place={(id, box) =>
+          change({
+            tracks: tracks.map((item) =>
+              item.id === id ? { ...item, box } : item,
+            ),
+          })
+        }
+        tracks={tracks}
+        transport={transport}
+        onPlaying={setPlaying}
+      />
       <div className="trackPanel" ref={panel} inert={adding}>
         {(warning || error) && <p role="alert">{warning || error}</p>}
         <div className="lanes">
           <div className="ruler">
             {[0, 0.25, 0.5, 0.75, 1].map((f) => (
-              <span key={f}>{stamp(duration * f).slice(0, 5)}</span>
+              <span key={f}>
+                {stamp(extent * f).slice(0, extent < 4 ? 7 : 5)}
+              </span>
             ))}
           </div>
           <div className="needle">
@@ -223,20 +268,33 @@ export function Editor({
                 aria-pressed={t === c}
                 aria-label={"Select " + c.file.name}
                 className="lane"
-                onClick={() => focus(c)}
+                onPointerDown={(e) => gestures.down(e, c)}
+                onPointerMove={gestures.move}
+                onPointerUp={gestures.up}
+                onPointerCancel={gestures.up}
+                onLostPointerCapture={gestures.up}
+                onClick={(e) => {
+                  if (!e.detail || !gestures.suppress.current) focus(c);
+                }}
               >
                 <span
                   className="strip"
                   style={{
-                    left: Math.min(98, (c.start / duration) * 100) + "%",
+                    left: Math.min(98, (c.start / extent) * 100) + "%",
                     width:
                       Math.max(
                         2,
-                        (Math.min(lengthOf(c), duration - c.start) / duration) *
+                        (Math.min(lengthOf(c), extent - c.start) / extent) *
                           100,
                       ) + "%",
                   }}
                 >
+                  {c === t && (
+                    <>
+                      <i data-edge="left" />
+                      <i data-edge="right" />
+                    </>
+                  )}
                   {!c.video && <Waveform track={c} />}
                   {c.video && c === videos[0] && (
                     <Frames file={c.file} paused={playing || dragging} />
@@ -376,8 +434,10 @@ export function Editor({
               {videos.length > 1 && (
                 <>
                   <button
-                    aria-pressed={t.inset}
-                    onClick={() => patch({ inset: !t.inset })}
+                    aria-pressed={isInset(t.box)}
+                    onClick={() =>
+                      patch({ box: isInset(t.box) ? full : inset })
+                    }
                   >
                     <PictureInPicture2 />
                     Inset
@@ -393,6 +453,30 @@ export function Editor({
                   </button>
                 </>
               )}
+            </div>
+          )}
+          {t.video && tool === "Layer" && (
+            <div className="zoom">
+              <label>
+                Scale <output>{Math.round(t.box.scale * 100)}%</output>
+              </label>
+              <input
+                type="range"
+                min={10}
+                max={300}
+                step={1}
+                aria-label="Video scale"
+                value={Math.round(100 * t.box.scale)}
+                style={
+                  {
+                    "--progress": ((t.box.scale - 0.1) / 2.9) * 100 + "%",
+                  } as React.CSSProperties
+                }
+                onChange={(e) =>
+                  patch({ box: resize(t.box, +e.target.value / 100) })
+                }
+              />
+              <button onClick={() => patch({ box: full })}>Reset</button>
             </div>
           )}
           <div className="audioTools" hidden={tool !== "Audio"}>
@@ -421,8 +505,9 @@ export function Editor({
           </div>
           <small hidden={tool !== "Position" && tool !== "Layer"}>
             {t.video
-              ? (isFirst ? "This clip sets the project aspect ratio. " : "") +
-                "Later layers appear in front."
+              ? tool === "Layer"
+                ? "Drag the picture to move it. Pinch or pull a corner to resize."
+                : "Drag a clip along the timeline to change its start."
               : "Audio ends with the last video."}
           </small>
         </div>

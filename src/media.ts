@@ -1,3 +1,4 @@
+import { isFull, pixels } from "./placement";
 import { baseVideo } from "./tracks";
 import { FFmpeg, FFFSType } from "@ffmpeg/ffmpeg";
 import coreURL from "@ffmpeg/core?url";
@@ -42,7 +43,7 @@ async function compose(engine: FFmpeg, mix: Mix) {
   const single =
     visible.length === 1 &&
     visible[0].start === 0 &&
-    !visible[0].inset &&
+    isFull(visible[0].box) &&
     lengthOf(visible[0]) === duration;
   let copy = false;
   if (!single) graph.push(`color=black:s=${w}x${h}:r=30:d=${duration}[bg0]`);
@@ -81,12 +82,11 @@ async function compose(engine: FFmpeg, mix: Mix) {
       stream?.codec_name === "h264" &&
       stream.pix_fmt === "yuv420p";
     if (copy) continue;
-    const width = t.inset ? even(w * 0.36) : w,
-      height = t.inset ? even(h * 0.36) : h;
+    const { x, y, w: width, h: height } = pixels(t.box, w, h);
     const fit = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
     graph.push(`[${i}:v:0]${fit},setpts=PTS-STARTPTS+${t.start}/TB[v${i}]`);
     if (!single) {
-      const position = t.inset ? "W-w-W*0.04:H*0.04" : "0:0";
+      const position = x + ":" + y;
       graph.push(
         `[bg${layer}][v${i}]overlay=${position}:eof_action=pass:repeatlast=0:enable='gte(t,${t.start})*lt(t,${t.start + len})'[bg${layer + 1}]`,
       );

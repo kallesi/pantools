@@ -1,3 +1,5 @@
+import { type Box } from "./placement";
+import { useCanvasGestures } from "./gestures";
 import { Mixer } from "./sound";
 import { baseVideo } from "./tracks";
 import {
@@ -23,7 +25,9 @@ type Channel = { el: HTMLMediaElement; active: boolean };
 const Clip = memo(function Clip({
   track,
   channels,
+  selected,
 }: {
+  selected: boolean;
   track: Track;
   channels: Map<number, Channel>;
 }) {
@@ -44,13 +48,25 @@ const Clip = memo(function Clip({
     };
   }, [track.file, track.id, channels]);
   return (
-    <video
-      muted
-      playsInline
-      preload="metadata"
-      ref={ref}
-      className={track.inset ? "inset" : ""}
-    />
+    <div
+      data-clip={track.id}
+      className="picture"
+      style={{
+        left: track.box.x * 100 + "%",
+        top: track.box.y * 100 + "%",
+        width: track.box.scale * 100 + "%",
+        height: track.box.scale * 100 + "%",
+      }}
+    >
+      <video muted playsInline preload="metadata" ref={ref} />
+      {selected && (
+        <div className="boundingBox">
+          {["nw", "ne", "sw", "se"].map((corner) => (
+            <span key={corner} data-corner={corner} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 });
 
@@ -59,7 +75,13 @@ export function Player({
   tracks,
   transport,
   onPlaying,
+  selected,
+  select,
+  place,
 }: {
+  selected: number;
+  select: (id: number) => void;
+  place: (id: number, box: Box) => void;
   tracks: Track[];
   transport: RefObject<Transport>;
   onPlaying: (v: boolean) => void;
@@ -116,7 +138,7 @@ export function Player({
     );
     time.current!.textContent = stamp(position);
     const activeAt = Math.min(position, total - 0.001);
-    // Don't decode covered video unless its audio is needed.
+    // Audio runs independently, so fully covered pictures can stay paused.
     let covered = false;
     for (let i = list.length - 1; i >= 0; i--) {
       const t = list[i],
@@ -124,7 +146,14 @@ export function Player({
       if (!c) continue;
       const inRange = activeAt >= t.start && activeAt < endOf(t);
       const show = inRange && t.picture && !covered;
-      if (show && !t.inset) covered = true;
+      if (
+        show &&
+        t.box.x <= 0 &&
+        t.box.y <= 0 &&
+        t.box.x + t.box.scale >= 1 &&
+        t.box.y + t.box.scale >= 1
+      )
+        covered = true;
       const el = c.el;
       if (el.hidden === show) el.hidden = !show;
       if (!show) {
@@ -238,11 +267,24 @@ export function Player({
       void mixer.current?.ctx.close();
     };
   }, []);
+  const gestures = useCanvasGestures(
+    tracks,
+    select,
+    place,
+    playing || loading,
+    pause,
+  );
   return (
     <div className="viewer">
-      <div className="screen" onClick={toggle}>
+      <div
+        className="screen"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) void toggle();
+        }}
+      >
         <div
           className="canvas"
+          {...gestures}
           style={{
             aspectRatio: base.width / base.height,
             width: "min(100cqw," + (base.width / base.height) * 100 + "cqh)",
@@ -252,7 +294,12 @@ export function Player({
           {tracks
             .filter((t) => t.video)
             .map((t) => (
-              <Clip key={t.id} track={t} channels={channels} />
+              <Clip
+                key={t.id}
+                track={t}
+                channels={channels}
+                selected={t.id === selected && !playing && !loading}
+              />
             ))}
         </div>
       </div>

@@ -25,6 +25,7 @@ export function baseVideo(tracks: Track[]) {
 }
 
 let nextId = 0;
+export const clipId = () => ++nextId;
 // Load metadata serially so a batch of camera clips doesn't open many decoders at once.
 export async function importTracks(
   files: File[],

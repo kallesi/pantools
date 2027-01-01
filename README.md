@@ -12,6 +12,12 @@ An installable React and TypeScript converter and video editor. Files stay in th
 - Session history holds outputs in memory until reload. Download files before leaving.
 - The production service worker caches the app and the single-threaded FFmpeg core (about 35 MB uncompressed). Allow the first load to finish online. Install on iPhone via Safari → Share → Add to Home Screen.
 
+## Timeline
+
+Tap or drag across the ruler to seek. Select a clip and choose Split to cut it at the playhead. Duplicate places a copy after the clip, or layers it at the same time if a sound already reaches the end of the video. The magnet toggles snapping to clip boundaries and the playhead, plus edge and center alignment guides in the preview. Zoom up to 32× and use the scroll slider to pan. Tap the resolution beside Export to change the output size.
+
+Undo and redo retain up to 60 edits per project, including changes made before returning home or exporting. On a keyboard use Ctrl or Command with Z, adding Shift to redo.
+
 ## iPhone
 
 In Safari, choose a video from Photos or Files. Use Play below the preview. While paused, tap a visible video to select it. Drag the picture to reposition it or pinch with two fingers to scale around their midpoint. You can also drag a corner or open Layer for the scale slider and Reset. Drag a clip horizontally in the timeline to change its start. Drag its edge handles to trim without changing playback speed. The editor uses Web Audio for independent preview levels. Turning off Video reveals the layer underneath, or black when no layer is visible. Export size caps the longer edge at 1280 pixels for 720p or 1920 for 1080p. Choose Original for full resolution. Use Share on the result to save the MP4 to Photos when iOS offers Save Video.
@@ -28,7 +34,11 @@ For an offline smoke test, run `npm run preview -- --port 3000` after building, 
 
 Inline playback depends on the browser's codecs. Preview uses a single Web Audio clock. Browsers without native decoding may not preview large or unsupported audio streams. The exported mix uses the selected levels. Keep the app in the foreground during export. Longer videos and high resolutions can exceed mobile memory or take a long time to encode.
 
+Run `node check-cut.mjs` against the IPv4 production preview on port 3000 for split export, snapping, zoom and history tests.
+
 ## Credits
+
+The editor adapts the MIT-licensed TypeScript [OpenCut editor](https://github.com/OpenCut-app/editor/tree/85f41756d18d586377823eaac26117f3c8ccb9ba/apps/web/src) by OpenCut. The command manager, split logic, timeline ruler, snap calculations and preview guides live in `src/opencut`. Pantools uses one clip per layer, a mobile React workspace and local media processing. See [OpenCut license](public/OPENCUT-LICENSE.txt).
 
 The filmstrip and file helpers adapt [OsiVibe](https://github.com/JemaOS/osivibe/tree/6aa8c3ecc19c09035c6a4bd1af8632e064ed1a75/src/utils) by Jema Technology under the [MIT license](public/OSIVIBE-LICENSE.txt). See [third-party notices](public/NOTICES.txt) and the [FFmpeg core license](public/FFMPEG-LICENSE.txt).
 

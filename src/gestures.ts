@@ -1,3 +1,5 @@
+import { snapPosition, type SnapLine } from "./opencut/preview";
+import { snapDelta } from "./opencut/snap";
 import { useRef } from "react";
 import { useDrag, useGesture } from "@use-gesture/react";
 import { type Box, constrain, size, clamp } from "./placement";
@@ -17,6 +19,8 @@ export function useCanvasGestures(
   place: (id: number, b: Box) => void,
   playing: boolean,
   pause: () => void,
+  snapping: boolean,
+  guides: (lines: SnapLine[]) => void,
 ) {
   const selection = useRef<Selection | null>(null);
   const pinched = useRef(false);
@@ -30,6 +34,7 @@ export function useCanvasGestures(
         movement: [dx, dy],
         touches,
       }) => {
+        if (last) guides([]);
         if (first) {
           if (touches > 1) return;
           selection.current = null;
@@ -62,7 +67,28 @@ export function useCanvasGestures(
           corner,
         } = g;
         if (!corner) {
-          place(g.id, constrain(b.x + dx / w, b.y + dy / h, b.scale));
+          const offset = (b.scale - 1) / 2;
+          const proposedPosition = {
+            x: b.x + dx / w + offset,
+            y: b.y + dy / h + offset,
+          };
+          if (!snapping)
+            return place(g.id, constrain(b.x + dx / w, b.y + dy / h, b.scale));
+          const { snappedPosition, activeLines } = snapPosition({
+            proposedPosition,
+            canvasSize: { width: 1, height: 1 },
+            elementSize: { width: b.scale, height: b.scale },
+            snapThreshold: { x: 6 / w, y: 6 / h },
+          });
+          guides(activeLines);
+          place(
+            g.id,
+            constrain(
+              snappedPosition.x - offset,
+              snappedPosition.y - offset,
+              b.scale,
+            ),
+          );
           return;
         }
         // Project the pixel movement onto the diagonal, fixing the far corner.
@@ -82,6 +108,7 @@ export function useCanvasGestures(
         );
       },
       onPinch: ({ first, last, origin: [x, y], movement: [ratio], memo }) => {
+        if (first) guides([]);
         pinched.current = true;
         const g = selection.current;
         if (!g || last || !Number.isFinite(ratio)) return;
@@ -111,6 +138,7 @@ export function useCanvasGestures(
 }
 
 type Slide = {
+  playhead: number;
   track: Track;
   action: string;
   unit: number;
@@ -121,6 +149,9 @@ export function useLaneGestures(
   begin: (t: Track) => void,
   edit: (t: Track, patch: Partial<Track>, position: number) => void,
   finish: () => void,
+  tracks: Track[],
+  snapping: boolean,
+  time: () => number,
 ) {
   const state = useRef<Slide | null>(null);
   return useDrag(
@@ -140,6 +171,7 @@ export function useLaneGestures(
         if (!el.closest(".strip")) return;
         state.current = {
           track,
+          playhead: time(),
           action: el.dataset.edge ?? "move",
           duration,
           unit:
@@ -157,7 +189,10 @@ export function useLaneGestures(
       }
       const { track: t, duration: extent } = g;
       const [a, b] = t.trim;
-      const delta = Math.round((xy[0] - initial[0]) * g.unit * 100) / 100;
+      const raw = Math.round((xy[0] - initial[0]) * g.unit * 100) / 100;
+      const delta = snapping
+        ? snapDelta(tracks, t, g.playhead, g.action, raw, g.unit)
+        : raw;
       const min = Math.min(0.05, lengthOf(t));
       if (g.action === "left") {
         const d = clamp(delta, -Math.min(a, t.start), b - a - min);

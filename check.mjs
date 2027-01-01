@@ -99,6 +99,12 @@ try {
   await p.locator(".lane").nth(1).click();
   await p.getByLabel("Added sound", { exact: true }).click();
   await run("silent.mp4");
+  // Export now preserves selection, including audio tracks.
+  assert.equal(
+    await p.locator(".lane").nth(1).getAttribute("aria-pressed"),
+    "true",
+  );
+  await p.locator(".lane").first().click();
   await p.getByRole("button", { name: "Layer", exact: true }).click();
   await p.getByLabel("Video", { exact: true }).click();
   await p.getByRole("button", { name: "Audio", exact: true }).click();

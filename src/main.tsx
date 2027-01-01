@@ -1,3 +1,4 @@
+import { EditSession } from "./opencut/session";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -90,6 +91,7 @@ function App() {
   const [file, choose] = useState<File>();
   const [drag, over] = useState(false);
   const [mix, setMix] = useState(defaults);
+  const session = useRef(new EditSession());
   const [error, warn] = useState("");
   const [progress, report] = useState<number>();
   const [history, save] = useState<Result[]>([]);
@@ -116,6 +118,7 @@ function App() {
     over(false);
     try {
       const tracks = await importTracks(files, true, 0);
+      session.current = new EditSession();
       setMix({ size, tracks });
       open(true);
     } catch {
@@ -207,6 +210,7 @@ function App() {
   if (active && !result && !busy)
     return (
       <Editor
+        session={session.current}
         mix={mix}
         change={(patch) => {
           warn("");
@@ -534,6 +538,7 @@ function App() {
                   if (editor && file && !audio && !result && !mix.tracks.length)
                     void importTracks([file], true, 0)
                       .then((tracks) => {
+                        session.current = new EditSession();
                         setMix({ size, tracks });
                         open(true);
                       })

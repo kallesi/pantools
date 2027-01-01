@@ -775,14 +775,6 @@ nav button[aria-pressed="true"] {
   height: 40px;
   width: 0;
 }
-.trackPanel {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 12px 16px 18px;
-  font-size: 14px;
-  scroll-padding: 14px;
-}
 .lanes {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -803,16 +795,6 @@ nav button[aria-pressed="true"] {
 .lane[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
-}
-.laneBody {
-  position: relative;
-  overflow: hidden;
-  min-width: 0;
-  flex: 1;
-  background: var(--bg);
-  border-radius: 6px;
-  padding: 8px;
-  text-align: left;
 }
 .strip {
   position: absolute;
@@ -970,33 +952,6 @@ nav button[aria-pressed="true"] {
 .dock input {
   width: 100%;
   height: 100%;
-}
-@media (max-width: 365px) {
-  .trackPanel {
-    padding-inline: 10px;
-  }
-  .audioTools {
-    gap: 5px;
-  }
-  .timing button,
-  .sizeOptions button {
-    padding-inline: 5px;
-  }
-  .dock .export {
-    font-size: 11px;
-  }
-}
-@media (orientation: landscape) and (max-height: 540px) {
-  .studio {
-    grid-template-columns: 45% 55%;
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .screen {
-    height: calc(100% - 48px);
-  }
-  .dock {
-    grid-column: 1/-1;
-  }
 }
 .settings .pref {
   display: flex;
@@ -1326,41 +1281,12 @@ nav button[aria-pressed="true"] {
   border-radius: 50%;
   box-shadow: 0 1px 5px #0005;
 }
-.studio .trackPanel {
-  padding: 0 0 22px;
-  scrollbar-width: thin;
-}
 .lanes {
   position: relative;
   padding: 13px 17px 17px 7px;
   gap: 6px;
   background: #111219;
   --offset: 47px;
-}
-.ruler,
-.needle {
-  margin-left: 40px;
-}
-.ruler {
-  height: 24px;
-  display: flex;
-  justify-content: space-between;
-  font-size: 10px;
-  letter-spacing: 0.3px;
-  color: #9295a9;
-  position: relative;
-}
-.ruler:after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  inset-inline: 0;
-  height: 6px;
-  background: repeating-linear-gradient(
-    90deg,
-    #515365 0 1px,
-    transparent 1px 5%
-  );
 }
 .needle {
   position: absolute;
@@ -1485,72 +1411,6 @@ nav button[aria-pressed="true"] {
   height: 82%;
   bottom: 9%;
 }
-.studio .inspector {
-  padding: 0 18px 16px;
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-}
-.studio .trackTitle {
-  height: 48px;
-  gap: 12px;
-}
-.studio .trackTitle strong {
-  font-weight: 590;
-  font-size: 14px;
-}
-.trackTitle small {
-  margin: 0 0 0 auto;
-  white-space: nowrap;
-}
-.trackTitle button {
-  padding: 10px;
-  color: #c3c4d2;
-}
-.toolswitch {
-  display: flex;
-  align-items: center;
-  background: #101118;
-  border-radius: 11px;
-  padding: 3px;
-  gap: 2px;
-}
-.toolswitch button {
-  flex: 1;
-  font-size: 13px;
-  height: 34px;
-  color: #abafc2;
-  border-radius: 8px;
-  padding: 0 3px;
-}
-.studio .toolswitch button[aria-pressed="true"] {
-  color: white;
-  background: #363845;
-  box-shadow: 0 2px 6px #02030842;
-}
-.studio .timing,
-.studio .layerTools,
-.studio .audioTools {
-  margin: 14px 0 0;
-}
-.studio .audioTools button {
-  background: transparent;
-  padding: 0;
-  color: var(--mint);
-  font-size: 13px;
-}
-.studio .audioTools input {
-  --accent: var(--mint);
-}
-.studio .audioTools button[aria-pressed="false"] {
-  color: var(--sub);
-}
-.studio .audioTools span {
-  font-size: 12px;
-}
-.studio .trimLabels {
-  margin: 16px 0 10px;
-  font-size: 12px;
-}
 .studio .slider [role="slider"] {
   height: 47px;
   width: 17px;
@@ -1570,97 +1430,6 @@ nav button[aria-pressed="true"] {
   box-shadow:
     inset 0 0 0 2px var(--accent),
     0 0 0 100vw #101020ae;
-}
-.studio .sizeOptions {
-  padding: 12px 18px;
-  background: var(--surface);
-  color: var(--sub);
-  font-size: 13px;
-}
-.studio .sizeOptions button {
-  background: transparent;
-  color: var(--sub);
-  min-height: 36px;
-  padding: 6px 10px;
-}
-.studio .sizeOptions button[aria-pressed="true"] {
-  background: #39364e;
-  color: #c5bdff;
-}
-.studio .dock {
-  background: #191a22;
-  gap: 4px;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  grid-template-columns: 0.75fr 1fr 1fr 1.3fr;
-}
-.studio .dock button,
-.studio .dock .add {
-  gap: 5px;
-  min-height: 50px;
-  font-weight: 500;
-  font-size: 11px;
-  color: #d9dbea;
-}
-.studio .dock .export {
-  background: #9889ff;
-  color: #15112e;
-  align-self: center;
-  font-weight: 680;
-  min-height: 46px;
-  font-size: 12px;
-}
-.studio .dock .export svg {
-  width: 18px;
-  height: 18px;
-}
-.studio [hidden] {
-  display: none;
-}
-@media (max-width: 365px) {
-  .studio .playback {
-    gap: 5px;
-    padding-inline: 8px;
-  }
-  .studio .inspector,
-  .studio .sizeOptions {
-    padding-inline: 12px;
-  }
-  .studio .dock {
-    padding-inline: 6px;
-  }
-  .audioTools {
-    grid-template-columns: max-content minmax(0, 1fr) 34px;
-  }
-}
-@media (min-width: 900px), (orientation: landscape) and (max-height: 540px) {
-  .studio {
-    grid-template-columns: 54% 46%;
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .studio .viewer {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-  }
-  .studio .screen {
-    height: calc(100% - 55px);
-  }
-  .studio .dock {
-    grid-column: 1/-1;
-  }
-  .studio .dock button,
-  .studio .dock .add {
-    flex-direction: row;
-    gap: 8px;
-    font-size: 14px;
-  }
-  .studio .dock .export {
-    font-size: 14px;
-  }
-}
-.layer .mute {
-  flex-direction: column;
-  gap: 4px;
 }
 .meter {
   display: block;
@@ -1816,4 +1585,448 @@ nav button[aria-pressed="true"] {
 }
 .zoom button {
   color: var(--accent);
+}
+
+/* OpenCut workspace */
+.studio {
+  --bg: #101114;
+  --card: #1b1d22;
+  --line: #303238;
+  --ink: #f6f7fa;
+  --sub: #a2a7b3;
+  --accent: #65e8c1;
+  --soft: #193831;
+  --violet: #b6abff;
+  --mint: var(--accent);
+  grid-template-rows: minmax(0, 1.12fr) minmax(320px, 1fr) auto;
+  max-width: 1440px;
+  overflow: hidden;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+.studio .viewer {
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  position: relative;
+  background: var(--bg);
+}
+.studio .screen {
+  height: auto;
+  min-height: 0;
+  background: #070809;
+}
+.studio .playback {
+  height: 48px;
+  gap: 10px;
+  padding: 0 12px;
+}
+.studio .playback button:nth-child(2) {
+  background: none;
+  color: white;
+}
+.studio .playback button:nth-child(2) svg {
+  width: 21px;
+  height: 21px;
+}
+.guide {
+  position: absolute;
+  background: var(--accent);
+  pointer-events: none;
+  box-shadow: 0 0 2px #111;
+}
+.guide.vertical {
+  inset-block: 0;
+  width: 1px;
+}
+.guide.horizontal {
+  inset-inline: 0;
+  height: 1px;
+}
+.cutWorkspace {
+  display: grid;
+  position: relative;
+  grid-template-rows: 44px minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
+}
+.cutBar,
+.cutTabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #18191e;
+  border-bottom: 1px solid var(--line);
+  padding: 0 6px;
+}
+.cutBar button,
+.cutTabs button {
+  border-radius: 6px;
+  min-width: 0;
+  padding: 0 4px;
+  gap: 5px;
+  height: 38px;
+  flex: 1;
+  font-size: 12px;
+}
+.cutBar button:nth-child(4) {
+  flex: 1.75;
+}
+.cutBar button:disabled {
+  opacity: 0.32;
+}
+.cutBar b {
+  height: 16px;
+  width: 1px;
+  background: #3a3b42;
+  margin-inline: 3px;
+}
+.cutBar svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  stroke-width: 1.85;
+}
+.cutBar [aria-pressed="true"],
+.cutTabs [aria-pressed="true"] {
+  color: var(--accent);
+}
+.cutScroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #555864 transparent;
+}
+.lanes {
+  padding: 0 12px 12px 6px;
+  gap: 5px;
+  background: var(--bg);
+}
+.layer .mute {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: var(--bg);
+  border-radius: 0;
+  width: 40px;
+  height: 100%;
+}
+.scaleRuler {
+  margin-left: 40px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  height: 30px;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+.scaleRuler i {
+  position: absolute;
+  height: 5px;
+  width: 1px;
+  background: #555961;
+  bottom: 1px;
+  color: var(--sub);
+  font: 10px/1.1 Inter;
+  white-space: nowrap;
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 0;
+}
+.scaleRuler i:not(:empty) {
+  height: 9px;
+  color: #c3c6ce;
+  text-indent: 2px;
+  line-height: 30px;
+}
+.needle {
+  margin-left: 40px;
+  inset: 23px 12px 6px 6px;
+  z-index: 3;
+}
+.needle > span {
+  width: 1.5px;
+}
+.layer .lane,
+.layer .lane:hover {
+  background: #1b1c22;
+  height: 48px;
+  border-radius: 5px;
+}
+.layer.sound .lane {
+  height: 44px;
+}
+.layer .strip {
+  border-radius: 5px;
+  background: #49416f;
+}
+.layer.sound .strip {
+  background: #154c44;
+}
+.layer .lane[aria-pressed="true"] .strip:after {
+  box-shadow: inset 0 0 0 2px var(--tone);
+  z-index: 1;
+  pointer-events: none;
+}
+.layer .clipTitle {
+  margin-block: 5px;
+}
+.frames,
+.clipTitle,
+.waveform {
+  pointer-events: none;
+}
+.properties {
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  min-height: 0;
+}
+.cutTabs {
+  padding: 0 10px;
+  background: transparent;
+}
+.cutTabs button {
+  height: 41px;
+  color: var(--sub);
+  border-radius: 0;
+  position: relative;
+}
+.cutTabs button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.cutTabs button[aria-pressed="true"]:after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  width: 60%;
+  height: 2px;
+  background: currentColor;
+}
+.cutTabs svg {
+  width: 15px;
+  height: 15px;
+}
+.cutFields {
+  padding: 10px 16px 0;
+  height: 125px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.studio .trimLabels {
+  margin: 0 0 6px;
+  font-size: 11px;
+}
+.cutFields .edits button {
+  font-size: 12px;
+  color: #d4d7de;
+  min-height: 38px;
+}
+.cutFields .edits button:nth-child(2),
+.zoom button {
+  color: var(--accent);
+}
+.cutFields button {
+  border-radius: 8px;
+  font-size: 12px;
+}
+.cutFields button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.cutFields svg {
+  width: 16px;
+  height: 16px;
+}
+.audioTools,
+.timing {
+  margin-top: 16px;
+}
+.layerTools button {
+  flex: 1;
+  gap: 5px;
+  padding-inline: 3px;
+}
+.studio .dock {
+  display: grid;
+  grid-template-columns: 0.75fr 1.15fr 1.15fr 0.97fr 1.28fr;
+  gap: 2px;
+  padding: 6px 10px calc(7px + env(safe-area-inset-bottom));
+  background: #15161a;
+  align-items: center;
+}
+.studio .dock button,
+.studio .dock .add {
+  gap: 4px;
+  padding: 4px 0;
+  min-width: 0;
+  font-size: 11px;
+  height: 48px;
+}
+.dock svg {
+  width: 19px;
+  height: 19px;
+}
+.studio .dock .export {
+  background: var(--accent);
+  color: #08241e;
+  border-radius: 9px;
+  font-weight: 680;
+  flex-direction: row;
+  font-size: 12px;
+  height: 40px;
+}
+.quality {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  font-size: 11px;
+  gap: 4px;
+  height: 44px;
+}
+.quality:after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid;
+  border-bottom: 1px solid;
+  transform: rotate(45deg);
+  margin-top: -3px;
+}
+.quality select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+}
+.studio [role="alert"] {
+  position: absolute;
+  z-index: 6;
+  left: 5%;
+  top: 44px;
+  width: 90%;
+  font-size: 12px;
+  background: #512531;
+  color: white;
+  border-radius: 8px;
+  padding: 10px;
+}
+.studio [hidden] {
+  display: none;
+}
+@media (max-width: 370px) {
+  .cutFields {
+    padding-inline: 9px;
+  }
+  .cutTabs button,
+  .cutBar button {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .cutBar svg {
+    width: 16px;
+  }
+  .timing button {
+    padding-inline: 4px;
+  }
+  .studio .dock {
+    padding-inline: 4px;
+  }
+}
+@media (max-height: 700px) {
+  .studio {
+    grid-template-rows: minmax(0, 1fr) 292px auto;
+  }
+  .cutFields {
+    height: 103px;
+    padding-top: 5px;
+  }
+  .studio .slider {
+    height: 36px;
+  }
+  .studio .rail {
+    height: 34px;
+  }
+  .studio .slider [role="slider"] {
+    height: 36px;
+  }
+  .cutTabs button {
+    height: 36px;
+  }
+  .studio .playback {
+    height: 41px;
+  }
+}
+@media (min-width: 850px), (orientation: landscape) and (max-height: 560px) {
+  .studio {
+    grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .cutWorkspace {
+    border-left: 1px solid var(--line);
+  }
+  .studio .dock {
+    grid-column: 1/-1;
+    grid-template-columns: 68px 100px 100px 1fr 120px;
+    padding-inline: 18px;
+    gap: 8px;
+  }
+  .studio .dock .add,
+  .studio .dock button {
+    flex-direction: row;
+    gap: 7px;
+    font-size: 13px;
+  }
+  .quality {
+    justify-self: end;
+    padding-inline: 14px;
+    font-size: 13px;
+  }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .cutFields {
+    height: 74px;
+  }
+  .studio .dock {
+    padding-block: 2px;
+  }
+  .cutWorkspace {
+    grid-template-rows: 38px minmax(0, 1fr) auto;
+  }
+}
+.cutScroll {
+  scroll-padding: 34px 8px 4px 47px;
+}
+.studio .lane {
+  touch-action: pan-x pan-y;
+}
+.studio .strip {
+  touch-action: pan-y;
+}
+.panTrack {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  font-size: 11px;
+  color: var(--accent);
+  border-bottom: 1px solid var(--line);
+}
+.panTrack input {
+  flex: 1;
+  height: 28px;
+}
+.layer .frames:after {
+  background: linear-gradient(#000a, transparent 90%);
+}
+@media (hover: none) {
+  .studio button:hover:not([aria-pressed="true"], .export, .lane) {
+    background: transparent;
+  }
 }

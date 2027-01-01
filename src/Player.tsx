@@ -1,3 +1,4 @@
+import type { SnapLine } from "./opencut/preview";
 import { type Box } from "./placement";
 import { useCanvasGestures } from "./gestures";
 import { Mixer } from "./sound";
@@ -75,11 +76,13 @@ export function Player({
   tracks,
   transport,
   onPlaying,
+  snapping,
   selected,
   select,
   place,
 }: {
   selected: number;
+  snapping: boolean;
   select: (id: number) => void;
   place: (id: number, box: Box) => void;
   tracks: Track[];
@@ -132,6 +135,18 @@ export function Player({
       "left",
       (position / total) * 100 + "%",
     );
+    if (clock.playing) {
+      const timeline =
+        transport.current.cursor?.closest<HTMLElement>(".cutScroll");
+      if (timeline && timeline.scrollWidth > timeline.clientWidth) {
+        const x = ((timeline.scrollWidth - 58) * position) / total;
+        if (
+          x < timeline.scrollLeft ||
+          x > timeline.scrollLeft + timeline.clientWidth - 60
+        )
+          timeline.scrollLeft = Math.max(0, x - 15);
+      }
+    }
     seek.current!.style.setProperty(
       "--progress",
       (position / total) * 100 + "%",
@@ -184,6 +199,7 @@ export function Player({
   }
   function jump(at: number) {
     if (clock.playing || loading) pause();
+    transport.current.time = at;
     cancelAnimationFrame(clock.frame);
     clock.pending = true;
     const flush = (now: number) => {
@@ -267,12 +283,15 @@ export function Player({
       void mixer.current?.ctx.close();
     };
   }, []);
+  const [lines, guides] = useState<SnapLine[]>([]);
   const gestures = useCanvasGestures(
     tracks,
     select,
     place,
     playing || loading,
     pause,
+    snapping,
+    guides,
   );
   return (
     <div className="viewer">
@@ -301,6 +320,16 @@ export function Player({
                 selected={t.id === selected && !playing && !loading}
               />
             ))}
+          {lines.map(({ type, position }) => (
+            <i
+              key={type}
+              className={"guide " + type}
+              style={{
+                [type === "vertical" ? "left" : "top"]:
+                  (position + 0.5) * 100 + "%",
+              }}
+            />
+          ))}
         </div>
       </div>
       <div className="playback">

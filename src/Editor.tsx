@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { full, inset, isInset, resize } from "./placement";
 import { useLaneGestures } from "./gestures";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as Slider from "@radix-ui/react-slider";
 import {
   ChevronLeft,
@@ -201,6 +201,20 @@ export function Editor({
     trim(values);
   }
   const panel = useRef<HTMLDivElement>(null);
+  // Position a newly selected lane before the first paint, so it stays
+  // under the user's finger when a drag starts immediately after import.
+  const previousCount = useRef(tracks.length);
+  useLayoutEffect(() => {
+    if (tracks.length > previousCount.current)
+      panel.current
+        ?.querySelector(".lane[aria-pressed=true]")
+        ?.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "instant",
+        });
+    previousCount.current = tracks.length;
+  }, [tracks.length]);
   const videos = tracks.filter((c) => c.video);
 
   const soundLabel = t.video ? "Original audio" : "Added sound";
@@ -242,11 +256,6 @@ export function Editor({
       const next = await importTracks(files, video, at);
       change({ tracks: [...tracks, ...next] }, next[0].id);
       focus(next[0]);
-      requestAnimationFrame(() =>
-        panel.current
-          ?.querySelector(".lane[aria-pressed=true]")
-          ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-      );
     } catch {
       warn("Could not read the selected files. Try MOV, MP4, M4A, MP3 or WAV.");
     } finally {

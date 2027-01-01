@@ -5,13 +5,16 @@
 An installable React and TypeScript converter and video editor. Files are processed in the browser using [FFmpeg.wasm](https://ffmpegwasm.netlify.app/). The interface uses Radix UI, Lucide, and Inter.
 
 - Extract MP3 or WAV from video, including MOV and MP4, or convert an audio file.
-- Trim using the filmstrip handles or scrub and tap Set start or Set end. Add an audio file or take the sound from a second video stored in Photos or Files. The added track starts at the trim point. Switch picture, source audio and added sound on or off independently. Export as H.264 MP4 with AAC audio.
+- Select several videos to lay them end to end. Add video appends clips. Select a track and edit Start (s) or choose At playhead to overlap clips. The last visible layer covers earlier ones. Use Inset for picture-in-picture or To front to reorder.
+- Add sound accepts multiple audio files or local videos. New sounds start together at the playhead. Trim each track using the handles or Set start and Set end. Set volume and mute independently. Audio stops at the last video frame.
+- Back retains the project for this tab. Choose Resume project to reopen it. Reloading discards edits.
+- Export as H.264 MP4 with AAC audio. The editor remuxes untrimmed H.264 video when the source dimensions, pixel format and layout permit. Composite projects use a 30 fps canvas.
 - Session history holds outputs in memory until reload. Download files before leaving.
 - The production service worker caches the app and the single-threaded FFmpeg core (about 35 MB uncompressed). Allow the first load to finish online. Install on iPhone via Safari → Share → Add to Home Screen.
 
 ## iPhone
 
-In Safari, choose a video from Photos or Files. Tap the picture to play or pause. The editor uses Web Audio for independent preview levels. Turning off Video produces black frames. Export size caps the longer edge at 1280 pixels for 720p or 1920 for 1080p. Choose Original for full resolution. Use Share on the result to save the MP4 to Photos when iOS offers Save Video.
+In Safari, choose a video from Photos or Files. Tap the picture to play or pause. The editor uses Web Audio for independent preview levels. Turning off Video reveals the layer underneath, or black when no layer is visible. Export size caps the longer edge at 1280 pixels for 720p or 1920 for 1080p. Choose Original for full resolution. Use Share on the result to save the MP4 to Photos when iOS offers Save Video.
 
 Pantools processes local files. The static site does not run YouTube downloaders.
 
@@ -19,7 +22,7 @@ Pantools processes local files. The static site does not run YouTube downloaders
 
 Use Node 24 and run `npm ci`, then `npm run dev`. For the installable version run `npm run build` and serve `dist/` at /pantools/ over HTTPS or localhost.
 
-For an offline smoke test, run `npm run preview -- --port 3000` after building, then `npm test` in another terminal. Install ffmpeg, ffprobe and Chromium first. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The test generates synthetic tones and video, disconnects the browser after the app is cached and verifies the exported streams.
+For an offline smoke test, run `npm run preview -- --port 3000` after building, then `npm test` in another terminal. Install ffmpeg, ffprobe and Chromium first. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The test generates synthetic tones and video, disconnects the browser after the app is cached and verifies audio frequencies, picture-in-picture, sequencing, trimming and track switches.
 
 ## Limitations
 

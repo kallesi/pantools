@@ -21,18 +21,14 @@ import {
   Check,
 } from "lucide-react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
-import { render, type Mix } from "./media";
+import { render } from "./media";
+import { baseVideo, importTracks, type Mix } from "./tracks";
 import { Editor } from "./Editor";
 import { formatFileSize, getFileType } from "./osivibe";
 import "./style.css";
 
 const defaults: Mix = {
-  trim: [0, 0],
-  picture: true,
-  original: true,
-  added: true,
-  volume: 1,
-  gain: 0.6,
+  tracks: [],
   size: "720p",
 };
 type Result = { file: File; url: string };
@@ -88,11 +84,36 @@ function App() {
   const busy = progress !== undefined;
   const audio = !editing && input === "Audio";
   const title = editing ? "Video editor" : "File converter";
+  const [studio, open] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const active = studio && editing && mix.tracks.length > 0;
+  async function pickFiles(files: File[]) {
+    if (!editing) return pick(files[0]);
+    if (!files.length) return;
+    if (
+      mix.tracks.length &&
+      !confirm("Start a new project and replace the current tracks?")
+    )
+      return;
+    setLoading(true);
+    warn("");
+    over(false);
+    try {
+      const tracks = await importTracks(files, true, 0);
+      setMix({ ...defaults, tracks });
+      open(true);
+    } catch {
+      warn(
+        "This video cannot be opened here. Try a MOV or MP4 with H.264 video.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
   function reset() {
     choose(undefined);
     finish(undefined);
     warn("");
-    setMix(defaults);
   }
   function pick(f?: File) {
     over(false);
@@ -105,7 +126,8 @@ function App() {
     choose(f);
   }
   async function run() {
-    if (!file || busy) return;
+    const inputFile = editing ? baseVideo(mix.tracks).file : file;
+    if (!inputFile || busy) return;
     document
       .querySelectorAll("video,audio")
       .forEach((el) => (el as HTMLMediaElement).pause());
@@ -115,7 +137,7 @@ function App() {
     try {
       const output = await render(
         engine,
-        file,
+        inputFile,
         editing ? "MP4" : format,
         quality.split(" ")[0],
         mix,
@@ -141,97 +163,103 @@ function App() {
       }
     }
   }
+  if (active && !result && !busy)
+    return (
+      <Editor
+        mix={mix}
+        change={(patch) => {
+          warn("");
+          setMix((m) => ({ ...m, ...patch }));
+        }}
+        back={() => {
+          warn("");
+          open(false);
+        }}
+        error={error}
+        run={run}
+      />
+    );
   return (
     <>
-      <header>
-        <div className="bar">
-          <strong>
-            <img
-              src={import.meta.env.BASE_URL + "icon.svg"}
-              width="36"
-              alt=""
-            />
-            Pantools
-          </strong>
-          <nav>
-            {[true, false].map((editor) => {
-              const Icon = editor ? Clapperboard : ArrowRightLeft;
-              return (
-                <button
-                  key={String(editor)}
-                  disabled={busy}
-                  aria-pressed={editor === editing}
-                  onClick={() => {
-                    if (editor === editing) return;
-                    if (audio || result) reset();
-                    else setMix(defaults);
-                    source("Video");
-                    mode(editor);
-                    warn("");
-                  }}
-                >
-                  <Icon />
-                  {editor ? "Video editor" : "Converter"}
-                </button>
-              );
-            })}
-          </nav>
-          <div className="tools">
-            <Dialog.Root>
-              <Dialog.Trigger aria-label="History">
-                <History />
-                <span>History</span>
-              </Dialog.Trigger>
-              <Dialog.Portal>
-                <Dialog.Overlay className="shade" />
-                <Dialog.Content className="modal">
-                  <div className="row">
-                    <Dialog.Title>History</Dialog.Title>
-                    <Dialog.Close aria-label="Close">
-                      <X />
-                    </Dialog.Close>
-                  </div>
-                  <Dialog.Description>
-                    {history.length
-                      ? "Downloads from this session"
-                      : "Your converted files will appear here until you close or reload this tab."}
-                  </Dialog.Description>
-                  {history.map(({ file, url }) => (
-                    <a
-                      className="row"
-                      key={url}
-                      download={file.name}
-                      href={url}
-                    >
-                      {file.name}
-                      <Download />
-                    </a>
-                  ))}
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
-            <i />
-            <button
-              aria-label="Toggle theme"
-              onClick={() => {
-                localStorage.theme = dark ? "light" : "dark";
-                theme(!dark);
-              }}
-            >
-              {dark ? <Sun /> : <Moon />}
-            </button>
+      {!active && (
+        <header>
+          <div className="bar">
+            <strong>
+              <img
+                src={import.meta.env.BASE_URL + "icon.svg"}
+                width="36"
+                alt=""
+              />
+              Pantools
+            </strong>
+            <div className="tools">
+              <Dialog.Root>
+                <Dialog.Trigger aria-label="History">
+                  <History />
+                  <span>History</span>
+                </Dialog.Trigger>
+                <Dialog.Portal>
+                  <Dialog.Overlay className="shade" />
+                  <Dialog.Content className="modal">
+                    <div className="row">
+                      <Dialog.Title>History</Dialog.Title>
+                      <Dialog.Close aria-label="Close">
+                        <X />
+                      </Dialog.Close>
+                    </div>
+                    <Dialog.Description>
+                      {history.length
+                        ? "Downloads from this session"
+                        : "Your converted files will appear here until you close or reload this tab."}
+                    </Dialog.Description>
+                    {history.map(({ file, url }) => (
+                      <a
+                        className="row"
+                        key={url}
+                        download={file.name}
+                        href={url}
+                      >
+                        {file.name}
+                        <Download />
+                      </a>
+                    ))}
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+              <i />
+              <button
+                aria-label="Toggle theme"
+                onClick={() => {
+                  localStorage.theme = dark ? "light" : "dark";
+                  theme(!dark);
+                }}
+              >
+                {dark ? <Sun /> : <Moon />}
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
-      <main key={title} className={editing && file ? "cut" : ""}>
-        <h1>{title}</h1>
+        </header>
+      )}
+      <main key={title} className={active ? "output" : ""}>
+        <h1>{active ? (busy ? "Exporting MP4" : "Export ready") : title}</h1>
         <p>
-          {editing
-            ? "Trim your video, mix sounds, and export as MP4."
-            : "Extract high-quality audio from your files."}
+          {active
+            ? busy
+              ? "Keep Pantools open while exporting."
+              : "Save or share your video."
+            : editing
+              ? "Trim clips, stack video layers, and mix audio."
+              : "Extract high-quality audio from your files."}
         </p>
         <article>
-          <fieldset disabled={busy} hidden={!!result}>
+          <fieldset disabled={busy || loading} hidden={!!result || active}>
+            {editing && mix.tracks.length > 0 && (
+              <button className="resume" onClick={() => open(true)}>
+                <Clapperboard />
+                Resume project · {mix.tracks.length} tracks
+                <ArrowRight />
+              </button>
+            )}
             {!editing && (
               <div className="formats">
                 <div className="field">
@@ -276,7 +304,7 @@ function App() {
                 onDragLeave={() => over(false)}
                 onDrop={(e) => {
                   e.preventDefault();
-                  pick(e.dataTransfer.files[0]);
+                  void pickFiles(Array.from(e.dataTransfer.files));
                 }}
               >
                 <img
@@ -295,18 +323,28 @@ function App() {
                   {audio
                     ? "MP3, WAV, M4A, AAC, OGG, FLAC"
                     : editing
-                      ? "Choose a clip from Photos or Files"
+                      ? "Select one or more clips from Photos or Files"
                       : "MOV, MP4, M4V, WebM, MKV"}
                 </small>
                 <span className="primary">
                   <Plus />
-                  Choose {audio ? "audio" : "video"}
+                  {loading
+                    ? "Opening…"
+                    : audio
+                      ? "Choose audio"
+                      : editing
+                        ? "Choose videos"
+                        : "Choose video"}
                 </span>
                 <input
                   aria-label="Choose file"
                   type="file"
                   accept={audio ? "audio/*" : "video/*"}
-                  onChange={(e) => pick(e.target.files?.[0])}
+                  multiple={editing}
+                  onChange={(e) => {
+                    void pickFiles(Array.from(e.target.files ?? []));
+                    e.target.value = "";
+                  }}
                 />
               </label>
             ) : (
@@ -321,13 +359,6 @@ function App() {
                     <X />
                   </button>
                 </div>
-                {editing && (
-                  <Editor
-                    file={file}
-                    mix={mix}
-                    change={(patch) => setMix((m) => ({ ...m, ...patch }))}
-                  />
-                )}
               </>
             )}
             {!editing && (
@@ -346,24 +377,13 @@ function App() {
                 )}
               </div>
             )}
-            {editing && file && (
-              <div className="row quality">
-                <SlidersHorizontal /> Export size
-                <Select
-                  label="Export size"
-                  value={mix.size}
-                  options={["720p", "1080p", "Original"]}
-                  set={(size) => setMix((m) => ({ ...m, size }))}
-                />
-              </div>
-            )}
             {file && !busy && (
               <button
                 className="primary full"
-                disabled={editing && !mix.trim[1]}
+
                 onClick={run}
               >
-                {editing ? "Export MP4" : "Convert to " + format}
+                {"Convert to " + format}
                 <ArrowRight />
               </button>
             )}
@@ -422,6 +442,37 @@ function App() {
           Your files stay on your device
         </footer>
       </main>
+      {!active && (
+        <nav>
+          {[true, false].map((editor) => {
+            const Icon = editor ? Clapperboard : ArrowRightLeft;
+            return (
+              <button
+                key={String(editor)}
+                disabled={busy || loading}
+                aria-pressed={editor === editing}
+                onClick={() => {
+                  if (editor === editing) return;
+                  if (editor && file && !audio && !result && !mix.tracks.length)
+                    void importTracks([file], true, 0)
+                      .then((tracks) => {
+                        setMix({ ...defaults, tracks });
+                        open(true);
+                      })
+                      .catch(() => warn("Cannot preview this file."));
+                  reset();
+                  source("Video");
+                  mode(editor);
+                  warn("");
+                }}
+              >
+                <Icon />
+                {editor ? "Video editor" : "Converter"}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </>
   );
 }

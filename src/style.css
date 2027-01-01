@@ -390,25 +390,6 @@ video,
 .file small {
   margin-top: 3px;
 }
-.editor {
-  text-align: left;
-  margin-top: 4px;
-}
-.editor .row {
-  margin-top: 8px;
-  font-size: 14px;
-}
-.editor input[type="range"] {
-  width: 32%;
-  margin-left: auto;
-}
-.plain {
-  padding-left: 0;
-}
-.plain[aria-pressed="false"] {
-  text-decoration: line-through;
-  color: var(--sub);
-}
 .add {
   position: relative;
   margin-top: 12px;
@@ -615,42 +596,11 @@ progress {
 .playback button {
   color: var(--accent);
 }
-.cut {
-  margin: 18px auto;
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.cut > h1,
-.cut > p {
-  display: none;
-}
-.cut article {
-  padding-top: 12px;
-}
-.cut .file {
-  background: none;
-  padding: 0;
-}
-.cut .file div {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cut .file small {
-  display: inline;
-  margin-left: 10px;
-}
-.editor video {
-  margin: 0;
-  display: block;
-  height: 36svh;
-  object-fit: contain;
-}
-.editor .slider {
+.studio .slider {
   height: 56px;
   margin: 0 12px;
 }
-.editor .rail {
+.studio .rail {
   height: 48px;
   overflow: hidden;
   border-radius: 6px;
@@ -664,13 +614,13 @@ progress {
   width: 12.5%;
   object-fit: cover;
 }
-.editor .fill {
+.studio .fill {
   background: transparent;
   box-shadow:
     inset 0 0 0 3px var(--accent),
     0 0 0 100vw #101020ae;
 }
-.editor .slider [role="slider"] {
+.studio .slider [role="slider"] {
   height: 54px;
   width: 23px;
   border: 0;
@@ -678,7 +628,7 @@ progress {
     var(--accent);
   position: relative;
 }
-.editor .slider [role="slider"]:after {
+.studio .slider [role="slider"]:after {
   content: "";
   position: absolute;
   inset: 0 -10px;
@@ -697,23 +647,6 @@ progress {
   font-size: 13px;
   color: var(--accent);
 }
-.editor .row {
-  margin-top: 0;
-}
-.editor .plain {
-  min-height: 44px;
-}
-.editor input[type="range"] {
-  height: 40px;
-}
-.editor .add {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 46px;
-}
-.editor .add + small {
-  text-align: center;
-}
 @media (max-width: 750px) {
   body {
     padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
@@ -728,36 +661,347 @@ progress {
       var(--card) calc(var(--safe-top) + 12px)
     );
   }
-  .cut {
-    margin-top: 8px;
-    padding-inline: 0;
-  }
-  .cut article {
-    border-radius: 0;
-    padding-top: 4px;
-  }
-  .editor video {
-    height: 32svh;
-  }
-  .cut .primary.full {
-    margin-top: 12px;
-  }
-  .cut .quality {
-    margin-top: 10px;
-  }
-  .cut .file {
-    font-size: 13px;
-  }
 }
-.editor .row > .plain:only-child {
-  margin-left: 0;
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
-.editor .row:has(> .plain:only-child)::after {
-  content: "Visible";
-  margin-left: auto;
+#root {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+header,
+nav,
+.dock {
+  flex: none;
+  touch-action: manipulation;
+}
+main {
+  width: 100%;
+  margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+  padding-block: clamp(20px, 5vh, 60px);
+}
+main.output {
+  padding-top: calc(30px + env(safe-area-inset-top));
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+nav {
+  position: static;
+  transform: none;
+  width: 100%;
+  border-radius: 0;
+  justify-content: center;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  gap: 8px;
+}
+nav button {
+  flex: 1;
+  max-width: 280px;
+  min-height: 46px;
+}
+nav button[aria-pressed="true"] {
+  background: var(--soft);
+  box-shadow: none;
+}
+.resume {
+  width: 100%;
+  background: var(--soft);
+  color: var(--accent);
+  margin-bottom: 16px;
+}
+.studio {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-width: 800px;
+  width: 100%;
+  align-self: center;
+  padding-top: env(safe-area-inset-top);
+  background: var(--card);
+  font-variant-numeric: tabular-nums;
+}
+.viewer {
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.screen {
+  height: clamp(95px, 34dvh, 460px);
+  display: grid;
+  place-items: center;
+  container-type: size;
+  background: #090a10;
+  cursor: pointer;
+}
+.canvas {
+  height: 100%;
+  max-width: 100%;
+  position: relative;
+  background: black;
+  overflow: hidden;
+}
+.studio .canvas video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  margin: 0;
+  border-radius: 0;
+  pointer-events: none;
+}
+.studio .canvas video.inset {
+  inset: 4% 4% auto auto;
+  width: 36%;
+  height: 36%;
+}
+.studio [hidden] {
+  display: none;
+}
+.playback {
+  padding: 2px 14px 2px 5px;
+  font-size: 12px;
+  gap: 6px;
+  white-space: nowrap;
+}
+.playback button {
+  padding: 10px;
+}
+.playback input {
+  height: 40px;
+  width: 0;
+}
+.trackPanel {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px 18px;
+  font-size: 14px;
+  scroll-padding: 14px;
+}
+.lanes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.lane {
+  width: 100%;
+  padding: 5px 8px;
+  gap: 8px;
+  min-height: 45px;
+  font-size: 12px;
+  border: 1px solid transparent;
+  color: var(--sub);
+}
+.lane svg {
+  width: 16px;
+}
+.lane[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.laneBody {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 8px;
+  text-align: left;
+}
+.strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #8871ff42;
+  border-left: 3px solid #8a73fb;
+  border-radius: 5px;
+}
+.sound .strip {
+  background: #35be9f40;
+  border-color: #1bb694;
+}
+.clipTitle,
+.trackTitle strong {
+  display: block;
+  position: relative;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 0;
+  color: var(--ink);
+}
+.trackTitle,
+.timing,
+.trimLabels,
+.sizeOptions,
+.layerTools,
+.audioTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.trackTitle strong {
+  font-size: 14px;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+.trackTitle button {
+  color: var(--sub);
+}
+.trackTitle svg {
+  width: 17px;
+}
+.timing label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.timing input {
+  width: 76px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: inherit;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 16px;
+}
+.timing,
+.sizeOptions,
+.layerTools {
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.timing button,
+.sizeOptions button,
+.layerTools button {
+  padding: 10px 8px;
+  min-height: 40px;
+}
+.timing button {
+  color: var(--accent);
+}
+.trimLabels {
+  margin: 12px 0 6px;
   font-size: 13px;
   color: var(--sub);
 }
-.editor .row:has(> .plain:only-child[aria-pressed="false"])::after {
-  content: "Hidden";
+.edits button {
+  padding: 10px 6px;
+  min-height: 42px;
+}
+.layerTools {
+  justify-content: flex-start;
+}
+.layerTools button,
+.audioTools button,
+.sizeOptions button {
+  background: var(--bg);
+  min-height: 44px;
+}
+.inspector button[aria-pressed="true"],
+.sizeOptions button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.audioTools {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) 40px;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.audioTools button {
+  white-space: nowrap;
+  padding-inline: 12px;
+}
+.audioTools input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  height: 40px;
+}
+.audioTools span {
+  text-align: right;
+}
+.inspector small {
+  margin: 10px 0 15px;
+  font-size: 12px;
+}
+.sizeOptions {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.dock {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+}
+.dock button,
+.dock .add {
+  margin: 0;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 0;
+  font-size: 12px;
+  background: none;
+  color: var(--ink);
+  border-radius: 12px;
+}
+.dock .export {
+  background: #6254ed;
+  color: white;
+}
+.dock .add:active,
+.dock .add:focus-within {
+  background: var(--soft);
+}
+.dock input {
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 365px) {
+  .trackPanel {
+    padding-inline: 10px;
+  }
+  .audioTools {
+    gap: 5px;
+  }
+  .timing button,
+  .sizeOptions button {
+    padding-inline: 5px;
+  }
+  .dock .export {
+    font-size: 11px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .studio {
+    grid-template-columns: 45% 55%;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .screen {
+    height: calc(100% - 48px);
+  }
+  .dock {
+    grid-column: 1/-1;
+  }
 }

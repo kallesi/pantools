@@ -1,17 +1,125 @@
+import { baseVideo } from "./tracks";
 import { FFmpeg, FFFSType } from "@ffmpeg/ffmpeg";
 import coreURL from "@ffmpeg/core?url";
 import wasmURL from "@ffmpeg/core/wasm?url";
+import { type Mix, type Track, lengthOf, projectLength } from "./tracks";
 
-export type Mix = {
-  trim: number[];
-  picture: boolean;
-  original: boolean;
-  added: boolean;
-  sound?: File;
-  volume: number;
-  gain: number;
-  size: string;
-};
+const pathFor = (track: Track) => "clip" + track.id;
+async function probe(engine: FFmpeg, t: Track) {
+  const path = pathFor(t);
+  const code = await engine.ffprobe([
+    "-v",
+    "error",
+    "-show_entries",
+    "stream=codec_type,codec_name,pix_fmt",
+    "-of",
+    "json",
+    "/media/" + path,
+    "-o",
+    path + ".json",
+  ]);
+  if (code) throw Error("Cannot read media");
+  return JSON.parse(String(await engine.readFile(path + ".json", "utf8")))
+    .streams as { codec_name: string; codec_type: string; pix_fmt: string }[];
+}
+
+async function compose(engine: FFmpeg, mix: Mix) {
+  const base = baseVideo(mix.tracks);
+  const duration = projectLength(mix.tracks);
+  const limit =
+    mix.size === "Original" ? Infinity : mix.size === "720p" ? 1280 : 1920;
+  const ratio = Math.min(1, limit / Math.max(base.width, base.height));
+  const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+  const w = even(base.width * ratio),
+    h = even(base.height * ratio);
+  const inputs = mix.tracks.filter(
+    (t) => t.start < duration && (t.picture || (t.audible && t.gain)),
+  );
+  const args: string[] = [],
+    graph: string[] = [],
+    audio: string[] = [];
+  const visible = inputs.filter((t) => t.picture);
+  const single =
+    visible.length === 1 &&
+    visible[0].start === 0 &&
+    !visible[0].inset &&
+    lengthOf(visible[0]) === duration;
+  let copy = false;
+  if (!single) graph.push(`color=black:s=${w}x${h}:r=30:d=${duration}[bg0]`);
+  let layer = 0;
+  for (const [i, t] of inputs.entries()) {
+    const len = Math.min(lengthOf(t), duration - t.start);
+    args.push(
+      "-ss",
+      String(t.trim[0]),
+      "-t",
+      String(len),
+      "-i",
+      "/media/" + pathFor(t),
+    );
+    const streams = t.video ? await probe(engine, t) : [];
+    if (
+      t.audible &&
+      t.gain &&
+      (!t.video || streams.some((s) => s.codec_type === "audio"))
+    ) {
+      const delay = Math.round(t.start * 1000);
+      graph.push(
+        `[${i}:a:0]asetpts=PTS-STARTPTS,volume=${t.gain},adelay=${delay}:all=1[a${i}]`,
+      );
+      audio.push(`[a${i}]`);
+    }
+    if (!t.picture) continue;
+    const stream = streams.find((s) => s.codec_type === "video");
+    // Untouched compatible video can be remuxed when only audio changes.
+    copy =
+      single &&
+      t.trim[0] === 0 &&
+      t.trim[1] === t.duration &&
+      t.width === w &&
+      t.height === h &&
+      stream?.codec_name === "h264" &&
+      stream.pix_fmt === "yuv420p";
+    if (copy) continue;
+    const width = t.inset ? even(w * 0.36) : w,
+      height = t.inset ? even(h * 0.36) : h;
+    const fit = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+    graph.push(`[${i}:v:0]${fit},setpts=PTS-STARTPTS+${t.start}/TB[v${i}]`);
+    if (!single) {
+      const position = t.inset ? "W-w-W*0.04:H*0.04" : "0:0";
+      graph.push(
+        `[bg${layer}][v${i}]overlay=${position}:eof_action=pass:repeatlast=0:enable='gte(t,${t.start})*lt(t,${t.start + len})'[bg${layer + 1}]`,
+      );
+      layer++;
+    }
+  }
+  if (audio.length > 1)
+    graph.push(audio.join("") + `amix=inputs=${audio.length}:normalize=0[mix]`);
+  if (graph.length) args.push("-filter_complex", graph.join(";"));
+  const first = inputs.indexOf(visible[0]);
+  args.push(
+    "-t",
+    String(duration),
+    "-map",
+    copy ? first + ":v:0" : single ? "[v" + first + "]" : "[bg" + layer + "]",
+  );
+  if (audio.length)
+    args.push("-map", audio.length === 1 ? audio[0] : "[mix]", "-c:a", "aac");
+  else args.push("-an");
+  if (copy) args.push("-c:v", "copy");
+  else
+    args.push(
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-crf",
+      "22",
+      "-pix_fmt",
+      "yuv420p",
+    );
+  return [...args, "-movflags", "+faststart"];
+}
 
 export async function render(
   engine: FFmpeg,
@@ -21,92 +129,31 @@ export async function render(
   mix: Mix,
   report: (percent: number) => void,
 ) {
-  const video = format === "MP4";
-  const [start, end] = mix.trim;
-  const length = end - start;
-  const extra = video && mix.added && mix.sound;
+  const video = format === "MP4",
+    length = projectLength(mix.tracks);
+  let last = 0;
   engine.on("progress", ({ time, progress }) => {
-    const fraction = video ? time / 1e6 / length : progress;
-    if (Number.isFinite(fraction))
-      report(Math.min(99, Math.max(1, Math.floor(fraction * 100))));
+    const percent = Math.min(
+      99,
+      Math.floor(100 * (video ? time / 1e6 / length : progress)),
+    );
+    if (percent > last) {
+      last = percent;
+      report(percent);
+    }
   });
   await engine.load({ coreURL, wasmURL });
   await engine.createDir("/media");
-  const blobs = [{ name: "source", data: file }];
-  if (extra) blobs.push({ name: "sound", data: extra });
+  const blobs = video
+    ? mix.tracks.map((t) => ({ name: pathFor(t), data: t.file }))
+    : [{ name: "source", data: file }];
   await engine.mount(FFFSType.WORKERFS, { blobs }, "/media");
-  const args = video ? ["-ss", String(start)] : [];
-  args.push("-i", "/media/source");
-  if (!video) {
-    args.push("-map", "0:a:0", "-vn");
-    if (format === "MP3")
-      args.push("-c:a", "libmp3lame", "-b:a", rate + "k", "-ac", "2");
-    else args.push("-c:a", "pcm_s16le");
-  } else {
-    if (extra) args.push("-i", "/media/sound");
-    args.push("-t", String(length), "-map", "0:v:0");
-    // An optional map alone cannot handle a missing input to amix.
-    let original = mix.original;
-    if (original && extra) {
-      await engine.ffprobe([
-        "-v",
-        "error",
-        "-select_streams",
-        "a:0",
-        "-show_entries",
-        "stream=index",
-        "-of",
-        "csv=p=0",
-        "/media/source",
-        "-o",
-        "tracks",
-      ]);
-      original = String(await engine.readFile("tracks", "utf8")).trim() !== "";
-    }
-    if (original && extra) {
-      args.push(
-        "-filter_complex",
-        "[0:a:0]volume=" +
-          mix.volume +
-          "[a];[1:a:0]volume=" +
-          mix.gain +
-          "[b];[a][b]amix=inputs=2:normalize=0[out]",
-        "-map",
-        "[out]",
-      );
-    } else if (original || extra) {
-      args.push(
-        "-map",
-        original ? "0:a:0?" : "1:a:0",
-        "-af",
-        "volume=" + (original ? mix.volume : mix.gain),
-      );
-    } else args.push("-an");
-    // Bound the long edge on phones while preserving portrait orientation.
-    const limit = mix.size === "720p" ? 1280 : 1920;
-    const filters = [
-      mix.size === "Original"
-        ? "scale=trunc(iw/2)*2:trunc(ih/2)*2"
-        : `scale=w='min(iw,${limit})':h='min(ih,${limit})':force_original_aspect_ratio=decrease:force_divisible_by=2`,
-    ];
-    if (!mix.picture) filters.push("drawbox=color=black:t=fill");
-    args.push(
-      "-vf",
-      filters.join(","),
-      "-c:v",
-      "libx264",
-      "-preset",
-      "ultrafast",
-      "-crf",
-      "22",
-      "-pix_fmt",
-      "yuv420p",
-      "-c:a",
-      "aac",
-      "-movflags",
-      "+faststart",
-    );
-  }
+  const args = video
+    ? await compose(engine, mix)
+    : ["-i", "/media/source", "-map", "0:a:0", "-vn"];
+  if (format === "MP3")
+    args.push("-c:a", "libmp3lame", "-b:a", rate + "k", "-ac", "2");
+  if (format === "WAV") args.push("-c:a", "pcm_s16le");
   const path = "result." + format.toLowerCase();
   if ((await engine.exec([...args, path])) !== 0)
     throw Error("Encoding failed");

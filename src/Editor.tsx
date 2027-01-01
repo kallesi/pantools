@@ -1,323 +1,401 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import * as Slider from "@radix-ui/react-slider";
 import {
-  Play,
-  Pause,
-  Eye,
-  EyeOff,
+  ChevronLeft,
+  Film,
+  Music2,
   Volume2,
   VolumeX,
-  Music2,
-  Scissors,
-  X,
+  Eye,
+  EyeOff,
+  Trash2,
+  ArrowUpFromLine,
+  PictureInPicture2,
+  Upload,
 } from "lucide-react";
-import type { Mix } from "./media";
-
-function useURL(file?: File) {
-  const [url, set] = useState("");
-  useEffect(() => {
-    if (!file) {
-      set("");
-      return;
-    }
-    const src = URL.createObjectURL(file);
-    set(src);
-    return () => URL.revokeObjectURL(src);
-  }, [file]);
-  return url;
-}
+import {
+  baseVideo,
+  endOf,
+  importTracks,
+  lengthOf,
+  projectLength,
+  type Mix,
+  type Track,
+} from "./tracks";
 import { filmstrip, formatTimeWithMs as stamp } from "./osivibe";
-export function Editor({
+import { Player, type Transport } from "./Player";
+
+const thumbnails = new WeakMap<File, string[]>();
+const Frames = memo(function Frames({
   file,
-  mix,
-  change,
+  paused,
 }: {
   file: File;
+  paused: boolean;
+}) {
+  const [images, set] = useState(thumbnails.get(file) ?? []);
+  useEffect(() => {
+    if (paused || thumbnails.has(file)) return;
+    let close: (() => void) | undefined;
+    const timer = setTimeout(() => {
+      close = filmstrip(file, (frames) => {
+        if (frames.length === 8) {
+          thumbnails.set(file, frames);
+          set(frames);
+        }
+      });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      close?.();
+    };
+  }, [file, paused]);
+  return (
+    <div className="frames">
+      {images.map((src, i) => (
+        <img key={i} src={src} alt="" />
+      ))}
+    </div>
+  );
+});
+
+export function Editor({
+  mix,
+  change,
+  back,
+  run,
+  error,
+}: {
   mix: Mix;
   change: (patch: Partial<Mix>) => void;
+  back: () => void;
+  run: () => void;
+  error: string;
 }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const sound = useRef<HTMLAudioElement>(null);
-  const url = useURL(file),
-    track = useURL(mix.sound);
-  const [frames, setFrames] = useState<string[]>([]);
-  useEffect(() => filmstrip(file, setFrames), [file]);
-  const [playing, play] = useState(false);
-  const [time, tick] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const { tracks } = mix;
+  const [selected, select] = useState(tracks[0].id);
+  const t = tracks.find((t) => t.id === selected) ?? tracks[0];
+  const duration = projectLength(tracks);
+  const extent = Math.max(...tracks.map(endOf));
+  const transport = useRef<Transport>({
+    time: 0,
+    seek: () => {},
+    pause: () => {},
+  });
+  const [playing, setPlaying] = useState(false);
+  const [adding, busy] = useState(false);
   const [warning, warn] = useState("");
-  const [start, end] = mix.trim;
-  const mixer = useRef<{
-    ctx: AudioContext;
-    source: GainNode;
-    extra: GainNode;
-  } | null>(null);
-  useEffect(
-    () => () => {
-      void mixer.current?.ctx.close();
-    },
-    [],
-  );
-  // iOS ignores HTMLMediaElement.volume. Create the graph on a user gesture.
-  function enableAudio() {
-    if (!mixer.current && window.AudioContext) {
-      const ctx = new AudioContext();
-      function connect(el: HTMLMediaElement, value: number) {
-        const gain = ctx.createGain();
-        gain.gain.value = value;
-        el.volume = 1;
-        ctx.createMediaElementSource(el).connect(gain).connect(ctx.destination);
-        return gain;
-      }
-      mixer.current = {
-        ctx,
-        source: connect(video.current!, mix.original ? mix.volume : 0),
-        extra: connect(sound.current!, mix.gain),
-      };
+  const [dragging, drag] = useState(false);
+  const [draft, setDraft] = useState<number[]>();
+  const lastTrim = useRef(0);
+  function scrub(values: number[]) {
+    // Keep the handles responsive without seeking the video decoder on every touch.
+    setDraft(values);
+    const now = performance.now();
+    if (!dragging || now - lastTrim.current >= 95) {
+      trim(values);
+      lastTrim.current = now;
     }
-    void mixer.current?.ctx.resume();
   }
-  useEffect(() => {
-    if (mixer.current) {
-      mixer.current.source.gain.value = mix.original ? mix.volume : 0;
-      mixer.current.extra.gain.value = mix.added ? mix.gain : 0;
-      return;
-    }
-    video.current!.volume = mix.volume;
-    sound.current!.volume = mix.gain;
-  }, [mix.volume, mix.gain, mix.original, mix.added, track]);
-  function toggle() {
-    const v = video.current!;
-    if (v.paused) {
-      enableAudio();
-      if (v.currentTime < start || v.currentTime >= end - 0.02)
-        v.currentTime = start;
-      v.play().catch(() => warn("This browser cannot play this video."));
-      sync();
-    } else v.pause();
+  function commitTrim(values: number[]) {
+    setDraft(undefined);
+    trim(values);
   }
-  function sync() {
-    const v = video.current!,
-      a = sound.current!;
-    if (v.currentTime < start || v.currentTime >= end) v.currentTime = start;
-    if (!track || !mix.added || v.paused) {
-      a.pause();
-      return;
-    }
-    const offset = Math.max(0, v.currentTime - start);
-    if (offset >= a.duration) {
-      a.pause();
-      return;
-    }
-    a.currentTime = offset;
-    a.play().catch((e) => {
-      if (e.name !== "AbortError")
-        warn("Tap play again to start the added sound.");
-    });
+  const panel = useRef<HTMLDivElement>(null);
+  const videos = tracks.filter((c) => c.video);
+  const isFirst = t === baseVideo(tracks);
+  const soundLabel = t.video ? "Original audio" : "Added sound";
+  const [start, end] = draft ?? t.trim;
+  function patch(values: Partial<Track>) {
+    if (warning) warn("");
+    change({ tracks: tracks.map((c) => (c === t ? { ...c, ...values } : c)) });
   }
-  useEffect(() => {
-    if (duration) sync();
-  }, [mix.added, track]);
-  function row(
-    key: "picture" | "original" | "added",
-    label: string,
-    level?: "volume" | "gain",
-  ) {
-    const Icon = level
-      ? mix[key]
-        ? Volume2
-        : VolumeX
-      : mix[key]
-        ? Eye
-        : EyeOff;
-    return (
-      <div className="row">
-        <button
-          type="button"
-          className="plain"
-          aria-label={label}
-          aria-pressed={mix[key]}
-          onClick={() => change({ [key]: !mix[key] })}
-        >
-          <Icon />
-          {label}
-        </button>
-        {level && (
-          <input
-            type="range"
-            aria-label={label + " volume"}
-            disabled={!mix[key]}
-            value={mix[level]}
-            min="0"
-            max="1"
-            step=".01"
-            onChange={(e) => change({ [level]: +e.target.value })}
-          />
-        )}
-        {key === "added" && (
-          <button
-            aria-label="Remove sound"
-            onClick={() => change({ sound: undefined })}
-          >
-            <X />
-          </button>
-        )}
-      </div>
+  function focus(c: Track) {
+    warn("");
+    setDraft(undefined);
+    select(c.id);
+    transport.current.seek(c.start);
+  }
+  function trim(values: number[]) {
+    const fromStart = values[0] !== t.trim[0] || values[1] === t.trim[1];
+    patch({ trim: values });
+    transport.current.seek(
+      t.start + (fromStart ? 0 : Math.max(0, values[1] - values[0] - 0.05)),
     );
   }
+  function move(at: number) {
+    const start = Math.min(86400, Math.max(0, Math.round(at * 100) / 100));
+    patch({ start });
+    transport.current.seek(start);
+  }
+  async function add(files: File[], video: boolean) {
+    if (!files.length) return;
+    transport.current.pause();
+    busy(true);
+    warn("");
+    try {
+      const at = video
+        ? duration
+        : transport.current.time >= duration
+          ? 0
+          : transport.current.time;
+      const next = await importTracks(files, video, at);
+      change({ tracks: [...tracks, ...next] });
+      focus(next[0]);
+      panel.current?.scrollTo(0, 0);
+    } catch {
+      warn("Could not read the selected files. Try MOV, MP4, M4A, MP3 or WAV.");
+    } finally {
+      busy(false);
+    }
+  }
+  function remove() {
+    const next = tracks.filter((c) => c !== t);
+    if (!next.some((c) => c.video)) {
+      if (!confirm("Remove the last video and close this project?")) return;
+      change({ tracks: [] });
+      back();
+      return;
+    }
+    change({ tracks: next });
+    focus(next[0]);
+  }
   return (
-    <section className="editor">
-      <video
-        preload="auto"
-        playsInline
-        onClick={toggle}
-        ref={video}
-        src={url || undefined}
-        muted={!mix.original}
-        style={{ filter: mix.picture ? "" : "brightness(0)" }}
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          if (Number.isFinite(d)) {
-            setDuration(d);
-            if (!end) change({ trim: [0, d] });
-          }
-        }}
-        onError={() =>
-          warn("This browser cannot preview the video. Try an H.264 MP4.")
-        }
-        onPlay={() => {
-          play(true);
-        }}
-        onSeeked={sync}
-        onPause={() => {
-          play(false);
-          sound.current!.pause();
-        }}
-        onTimeUpdate={(e) => {
-          const v = e.currentTarget;
-          tick(v.currentTime);
-          if (end && v.currentTime >= end && !v.paused) {
-            v.pause();
-            v.currentTime = start;
-          }
-        }}
-      />
-      <div className="playback">
-        <button aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
-          {playing ? <Pause /> : <Play />}
-        </button>
-        <input
-          type="range"
-          aria-label="Seek"
-          min={start}
-          max={end}
-          step={0.01}
-          value={time}
-          onChange={(e) => (video.current!.currentTime = +e.target.value)}
-        />
-        {stamp(time)}
-      </div>
-      <audio
-        preload="auto"
-        ref={sound}
-        src={track || undefined}
-        onError={() => warn("Unable to preview this sound. Try MP3 or WAV.")}
-      />
-      {warning && <p role="alert">{warning}</p>}
-      <div className="row">
-        <Scissors />
-        Trim{" "}
-        <span>
-          {stamp(start)} – {stamp(end)}
-        </span>
-      </div>
-      {duration > 0 && (
-        <Slider.Root
-          className="slider"
-          value={mix.trim}
-          max={duration}
-          step={0.01}
-          minStepsBetweenThumbs={1}
-          onValueChange={(trim) => {
-            const v = video.current!;
-            v.pause();
-            v.currentTime =
-              trim[0] !== start ? trim[0] : Math.max(trim[0], trim[1] - 0.05);
-            change({ trim });
-          }}
-        >
-          <Slider.Track className="rail">
-            <div className="frames">
-              {frames.map((src, i) => (
-                <img key={i} src={src} alt="" />
-              ))}
+    <div className="studio">
+      <Player tracks={tracks} transport={transport} onPlaying={setPlaying} />
+      <div className="trackPanel" ref={panel} inert={adding}>
+        {(warning || error) && <p role="alert">{warning || error}</p>}
+        <div className="lanes">
+          {tracks.map((c, i) => (
+            <button
+              key={c.id}
+              aria-pressed={t === c}
+              className={c.video ? "lane" : "lane sound"}
+              onClick={() => focus(c)}
+            >
+              {c.video ? <Film /> : <Music2 />}
+              <span className="laneBody">
+                <span
+                  className="strip"
+                  style={{
+                    left: (c.start / extent) * 100 + "%",
+                    width: (lengthOf(c) / extent) * 100 + "%",
+                  }}
+                />
+                <span className="clipTitle">
+                  {i + 1} · {c.file.name}
+                </span>
+              </span>
+              {!c.audible && <VolumeX />}
+              {c.video && !c.picture && <EyeOff />}
+              <span>{stamp(c.start)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="inspector" key={t.id}>
+          <div className="trackTitle">
+            <strong>{t.file.name}</strong>
+            <button
+              aria-label="Remove track"
+              disabled={adding}
+              onClick={remove}
+            >
+              <Trash2 />
+            </button>
+          </div>
+          <div className="timing">
+            <label>
+              Start (s)
+              <input
+                type="number"
+                aria-label="Start time"
+                inputMode="decimal"
+                min="0"
+                max="86400"
+                step=".01"
+                value={Number(t.start.toFixed(2))}
+                onChange={(e) => move(+e.target.value)}
+              />
+            </label>
+            <button onClick={() => move(transport.current.time)}>
+              At playhead
+            </button>
+            <button
+              onClick={() =>
+                move(
+                  t.video
+                    ? Math.max(0, ...videos.filter((v) => v !== t).map(endOf))
+                    : 0,
+                )
+              }
+            >
+              {t.video ? "At end" : "At start"}
+            </button>
+          </div>
+          <div className="trimLabels">
+            <span>Trim</span>
+            <span>
+              {stamp(start)} – {stamp(end)}
+            </span>
+          </div>
+          <Slider.Root
+            className="slider"
+            value={draft ?? t.trim}
+            max={t.duration}
+            step={0.01}
+            minStepsBetweenThumbs={1}
+            onPointerDown={() => {
+              transport.current.pause();
+              drag(true);
+            }}
+            onPointerUp={() => drag(false)}
+            onPointerCancel={() => {
+              drag(false);
+              setDraft(undefined);
+            }}
+            onValueChange={scrub}
+            onValueCommit={commitTrim}
+          >
+            <Slider.Track className="rail">
+              {t.video && <Frames file={t.file} paused={playing || dragging} />}
+              <Slider.Range className="fill" />
+            </Slider.Track>
+            <Slider.Thumb aria-label="Trim start" />
+            <Slider.Thumb aria-label="Trim end" />
+          </Slider.Root>
+          <div className="edits">
+            <button
+              onClick={() => {
+                const local = start + transport.current.time - t.start;
+                if (local >= 0 && local < end - 0.01) trim([local, end]);
+                else warn("Seek inside this clip to set the start.");
+              }}
+            >
+              Set start
+            </button>
+            <button onClick={() => trim([0, t.duration])}>Reset trim</button>
+            <button
+              onClick={() => {
+                const local = start + transport.current.time - t.start;
+                if (local > start + 0.01 && local <= t.duration)
+                  trim([start, local]);
+                else warn("Seek inside this clip to set the end.");
+              }}
+            >
+              Set end
+            </button>
+          </div>
+          {t.video && (
+            <div className="layerTools">
+              <button
+                aria-label="Video"
+                aria-pressed={t.picture}
+                onClick={() => patch({ picture: !t.picture })}
+              >
+                {t.picture ? <Eye /> : <EyeOff />}Video
+              </button>
+              {videos.length > 1 && (
+                <>
+                  <button
+                    aria-pressed={t.inset}
+                    onClick={() => patch({ inset: !t.inset })}
+                  >
+                    <PictureInPicture2 />
+                    Inset
+                  </button>
+                  <button
+                    disabled={videos.at(-1) === t}
+                    onClick={() =>
+                      change({ tracks: [...tracks.filter((c) => c !== t), t] })
+                    }
+                  >
+                    <ArrowUpFromLine />
+                    To front
+                  </button>
+                </>
+              )}
             </div>
-            <Slider.Range className="fill" />
-            <i
-              className="cursor"
-              style={{ left: (time / duration) * 100 + "%" }}
+          )}
+          <div className="audioTools">
+            <button
+              aria-label={soundLabel}
+              aria-pressed={t.audible}
+              onClick={() => patch({ audible: !t.audible })}
+            >
+              {t.audible ? <Volume2 /> : <VolumeX />}
+              {soundLabel}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step=".01"
+              aria-label={soundLabel + " volume"}
+              disabled={!t.audible}
+              value={t.gain}
+              onChange={(e) => patch({ gain: +e.target.value })}
             />
-          </Slider.Track>
-          <Slider.Thumb aria-label="Trim start" />
-          <Slider.Thumb aria-label="Trim end" />
-        </Slider.Root>
-      )}
-      <div className="edits">
-        <button
-          disabled={time >= end - 0.01}
-          onClick={() => {
-            video.current!.pause();
-            change({ trim: [time, end] });
-          }}
-        >
-          Set start
+            <span>{Math.round(t.gain * 100)}%</span>
+          </div>
+          <small>
+            {t.video
+              ? (isFirst ? "This clip sets the project aspect ratio. " : "") +
+                "Later layers appear in front."
+              : "Audio ends with the last video."}
+          </small>
+        </div>
+        <div className="sizeOptions">
+          Export size
+          {["720p", "1080p", "Original"].map((size) => (
+            <button
+              key={size}
+              aria-pressed={mix.size === size}
+              onClick={() => change({ size })}
+            >
+              {size}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="dock">
+        <button disabled={adding} onClick={back}>
+          <ChevronLeft />
+          Back
         </button>
+        {[true, false].map((video) => (
+          <label
+            key={String(video)}
+            className="add"
+            onClick={() => transport.current.pause()}
+          >
+            {video ? <Film /> : <Music2 />}
+            {video ? "Add video" : "Add sound"}
+            <input
+              aria-label={video ? "Add video" : "Add sound"}
+              type="file"
+              multiple
+              disabled={adding}
+              accept={video ? "video/*" : "audio/*,video/*"}
+              onChange={(e) => {
+                void add(Array.from(e.target.files ?? []), video);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        ))}
         <button
+          className="export"
+          disabled={adding}
+          aria-label="Export MP4"
           onClick={() => {
-            video.current!.pause();
-            video.current!.currentTime = 0;
-            change({ trim: [0, duration] });
+            transport.current.pause();
+            run();
           }}
         >
-          Reset trim
-        </button>
-        <button
-          disabled={time <= start + 0.01}
-          onClick={() => {
-            video.current!.pause();
-            change({ trim: [start, time] });
-          }}
-        >
-          Set end
+          <Upload />
+          {adding ? "Loading…" : "Export MP4"}
         </button>
       </div>
-      {row("picture", "Video")}
-      {row("original", "Original audio", "volume")}
-      {mix.sound && (
-        <>
-          <small>{mix.sound.name}</small>
-          {row("added", "Added sound", "gain")}
-        </>
-      )}
-      <label className="add">
-        <Music2 />
-        {mix.sound ? "Replace sound" : "Add sound"}
-        <input
-          type="file"
-          accept="audio/*,video/*"
-          onChange={(e) => {
-            const sound = e.target.files?.[0];
-            if (sound) {
-              video.current!.pause();
-              video.current!.currentTime = start;
-              warn("");
-              change({ sound, added: true });
-            }
-            e.target.value = "";
-          }}
-        />
-      </label>
-      <small>Use an audio file or the sound from another video.</small>
-    </section>
+    </div>
   );
 }

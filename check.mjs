@@ -23,6 +23,22 @@ ffmpeg(
   dir + "input.mov",
 );
 ffmpeg("-f", "lavfi", "-i", "sine=frequency=800:duration=2", dir + "sound.wav");
+ffmpeg(
+  "-f",
+  "lavfi",
+  "-i",
+  "color=blue:s=320x240:d=1",
+  "-c:v",
+  "libx264",
+  dir + "blue.mp4",
+);
+ffmpeg(
+  "-f",
+  "lavfi",
+  "-i",
+  "sine=frequency=1200:duration=2",
+  dir + "second.wav",
+);
 const b = await chromium.launch({
   executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
 });
@@ -42,7 +58,8 @@ try {
   await p.getByRole("button", { name: "Converter", exact: true }).click();
   await p.getByLabel("Choose file").setInputFiles(dir + "input.mov");
   async function run(name) {
-    await p.getByText(/Convert to MP3|Export MP4/).click();
+    console.log("Exporting", name);
+    await p.getByRole("button", { name: /Convert to MP3|Export MP4/ }).click();
     await p.locator("a.primary,[role=alert]").first().waitFor();
     assert.equal(await p.locator("[role=alert]").count(), 0);
     const d = p.waitForEvent("download");
@@ -52,14 +69,29 @@ try {
   }
   await run("out.mp3");
   await p.getByText("Video editor", { exact: true }).first().click();
-  await p.locator(".add input").setInputFiles(dir + "sound.wav");
+  await p.getByLabel("Add sound").setInputFiles(dir + "sound.wav");
+  await p.locator(".lane").first().click();
   await p.getByLabel("Trim start").press("PageUp");
   await run("mix.mp4");
   await p.getByLabel("Original audio", { exact: true }).click();
   await p.getByLabel("Video", { exact: true }).click();
   await run("mute.mp4");
+  await p.locator(".lane").nth(1).click();
   await p.getByLabel("Added sound", { exact: true }).click();
   await run("silent.mp4");
+  await p.getByLabel("Video", { exact: true }).click();
+  await p.getByLabel("Original audio", { exact: true }).click();
+  await p.locator(".lane").nth(1).click();
+  await p.getByLabel("Added sound", { exact: true }).click();
+  await p.getByLabel("Add video").setInputFiles(dir + "blue.mp4");
+  await p.locator(".lane").nth(2).waitFor();
+  await run("sequence.mp4");
+  await p.locator(".lane").nth(2).click();
+  await p.getByLabel("Start time").fill("0");
+  await p.getByText("Inset", { exact: true }).click();
+  await p.getByLabel("Add sound").setInputFiles(dir + "second.wav");
+  await p.locator(".lane").nth(3).waitFor();
+  await run("stack.mp4");
   function streams(file) {
     return JSON.parse(
       execFileSync(
@@ -119,7 +151,32 @@ try {
   }
   assert.ok(amplitude("mix.mp4", 400) > 100 && amplitude("mix.mp4", 800) > 100);
   assert.ok(amplitude("mute.mp4", 400) < 5 && amplitude("mute.mp4", 800) > 100);
-  console.log("Offline conversion, trim, mix and track switches passed.");
+  assert.ok(Math.abs(streams("sequence.mp4")[0].duration - 3.9) < 0.06);
+  function rgb(file, at, x, y) {
+    return ffmpeg(
+      "-ss",
+      String(at),
+      "-i",
+      dir + file,
+      "-frames:v",
+      "1",
+      "-vf",
+      "crop=4:4:" + x + ":" + y + ",scale=1:1",
+      "-pix_fmt",
+      "rgb24",
+      "-f",
+      "rawvideo",
+      "-",
+    );
+  }
+  assert.ok(rgb("sequence.mp4", 3.3, 100, 100)[2] > 200);
+  assert.ok(rgb("stack.mp4", 0.5, 50, 50)[0] > 200);
+  assert.ok(rgb("stack.mp4", 0.5, 250, 50)[2] > 200);
+  assert.ok(rgb("stack.mp4", 1.5, 250, 50)[0] > 200);
+  for (const hz of [400, 800, 1200]) assert.ok(amplitude("stack.mp4", hz) > 90);
+  console.log(
+    "Offline conversion, trim, mix, sequence, inset, stacked audio and track switches passed.",
+  );
 } finally {
   await b.close();
   rmSync(dir, { recursive: true });

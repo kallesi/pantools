@@ -69,10 +69,13 @@ a,
     transform 0.17s,
     color 0.2s;
 }
-button:hover,
-a:hover,
-.add:hover {
-  background: var(--soft);
+/* Touch browsers can keep :hover active until the next tap. */
+@media (hover: hover) and (pointer: fine) {
+  button:hover,
+  a:hover,
+  .add:hover {
+    background: var(--soft);
+  }
 }
 button:active,
 a:active,
@@ -2024,9 +2027,4 @@ nav button[aria-pressed="true"] {
 }
 .layer .frames:after {
   background: linear-gradient(#000a, transparent 90%);
-}
-@media (hover: none) {
-  .studio button:hover:not([aria-pressed="true"], .export, .lane) {
-    background: transparent;
-  }
 }

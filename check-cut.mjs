@@ -31,6 +31,20 @@ try {
   await page.getByLabel("Choose file").setInputFiles(dir + "Garden.mp4");
   const lanes = page.locator(".lane");
   const tap = (name) => page.getByRole("button", { name, exact: true }).tap();
+  for (const name of ["Audio", "Position", "Layer", "Trim"]) {
+    await tap(name);
+    const tab = page.locator('.cutTabs button[aria-pressed="true"]');
+    assert.equal(await tab.textContent(), name);
+    await page.waitForTimeout(250);
+    assert.deepEqual(
+      await tab.evaluate((el) => [
+        getComputedStyle(el).backgroundColor,
+        getComputedStyle(el, "::after").height,
+      ]),
+      ["rgba(0, 0, 0, 0)", "2px"],
+      name + " should keep only the underline after touch",
+    );
+  }
   const ruler = page.locator(".scaleRuler");
   await ruler.tap();
   await tap("Split");

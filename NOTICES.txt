@@ -303,3 +303,4 @@ SOFTWARE.
 OpenCut © 2025 OpenCut. MIT license, see OPENCUT-LICENSE.txt.
 https://github.com/OpenCut-app/editor/tree/85f41756d18d586377823eaac26117f3c8ccb9ba/apps/web/src
 Adapted command manager, split elements, timeline ruler, timeline snap and preview snap utilities.
+Also adapted timeline bookmarks and project presets from the same OpenCut revision.

@@ -267,3 +267,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+Mediabunny and @mediabunny/aac-encoder 1.66.8 (MPL-2.0)
+Unmodified source https://github.com/Vanilagy/mediabunny/tree/v1.66.8
+See MPL-2.0.txt.
+
+The optional AAC encoder contains an unmodified FFmpeg build under LGPL 2.1 or later.
+See LGPL-2.1.txt. Corresponding FFmpeg source
+https://github.com/FFmpeg/FFmpeg/tree/60a2818f76dcd1fee3155b1791304af104a0fc1b
+Build instructions and replacement procedure
+https://github.com/Vanilagy/mediabunny/tree/v1.66.8/packages/aac-encoder

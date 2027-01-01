@@ -2,11 +2,11 @@
 
 [Open Pantools](https://kallesi.github.io/pantools/)
 
-An installable React and TypeScript converter and video editor. Files are processed in the browser using [FFmpeg.wasm](https://ffmpegwasm.netlify.app/). The interface uses Radix UI, Lucide, and Inter.
+An installable React and TypeScript converter and video editor. Files stay in the browser. The editor uses [Mediabunny](https://mediabunny.dev/), WebCodecs and Web Audio. [FFmpeg.wasm](https://ffmpegwasm.netlify.app/) handles file conversion and export when a browser lacks the required codecs. The interface uses Radix UI, Lucide, and Inter.
 
 - Extract MP3 or WAV from video, including MOV and MP4, or convert an audio file.
-- Select several videos to lay them end to end. Add video appends clips. Select a track and edit Start (s) or choose At playhead to overlap clips. The last visible layer covers earlier ones. Use Inset for picture-in-picture or To front to reorder.
-- Add sound accepts multiple audio files or local videos. New sounds start together at the playhead. Trim each track using the handles or Set start and Set end. Set volume and mute independently. Audio stops at the last video frame.
+- Select several videos to lay them end to end. Add video appends clips. Select a track, open Position and edit Start (s) or choose At playhead to overlap clips. The last visible layer covers earlier ones. Open Layer to use Inset for picture-in-picture or To front to reorder.
+- Add sound accepts multiple audio files or local videos. New sounds start together at the playhead. Trim each track using the handles or Set start and Set end. Open Audio to set the level. Tap the speaker beside any track to mute it. The meter below each speaker shows live levels. Added sounds up to three minutes long also show a waveform. Audio stops at the last video frame.
 - Back retains the project for this tab. Choose Resume project to reopen it. Reloading discards edits.
 - Export as H.264 MP4 with AAC audio. The editor remuxes untrimmed H.264 video when the source dimensions, pixel format and layout permit. Composite projects use a 30 fps canvas.
 - Session history holds outputs in memory until reload. Download files before leaving.
@@ -22,11 +22,11 @@ Pantools processes local files. The static site does not run YouTube downloaders
 
 Use Node 24 and run `npm ci`, then `npm run dev`. For the installable version run `npm run build` and serve `dist/` at /pantools/ over HTTPS or localhost.
 
-For an offline smoke test, run `npm run preview -- --port 3000` after building, then `npm test` in another terminal. Install ffmpeg, ffprobe and Chromium first. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The test generates synthetic tones and video, disconnects the browser after the app is cached and verifies audio frequencies, picture-in-picture, sequencing, trimming and track switches.
+For an offline smoke test, run `npm run preview -- --port 3000` after building, then `npm test` in another terminal. Install ffmpeg, ffprobe and Chromium first. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The test generates synthetic tones and video, disconnects the browser after the app is cached and measures the live preview mix and verifies exported frequencies, picture-in-picture, sequencing, trimming and track switches.
 
 ## Limitations
 
-Inline playback depends on the browser's codecs. Preview volume controls may be limited on iOS. The exported mix uses the selected levels. Keep the app in the foreground during export. Longer videos and high resolutions can exceed mobile memory or take a long time to encode.
+Inline playback depends on the browser's codecs. Preview uses a single Web Audio clock. Browsers without native decoding may not preview large or unsupported audio streams. The exported mix uses the selected levels. Keep the app in the foreground during export. Longer videos and high resolutions can exceed mobile memory or take a long time to encode.
 
 ## Credits
 

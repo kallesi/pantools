@@ -47,6 +47,24 @@ try {
   p.setDefaultTimeout(45000);
   p.on("pageerror", console.log);
   p.on("console", (m) => console.log(m.text().slice(0, 200)));
+  await p.addInitScript(() => {
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (destination, ...args) {
+      if (
+        this.context instanceof AudioContext &&
+        destination === this.context.destination
+      ) {
+        if (!window.analyser) {
+          window.analyser = this.context.createAnalyser();
+          window.analyser.fftSize = 4096;
+          window.analyser.smoothingTimeConstant = 0;
+          connect.call(window.analyser, destination);
+        }
+        return connect.call(this, window.analyser, ...args);
+      }
+      return connect.call(this, destination, ...args);
+    };
+  });
   await p.goto("http://localhost:3000/pantools/");
   await p.waitForTimeout(800);
 
@@ -73,13 +91,17 @@ try {
   await p.locator(".lane").first().click();
   await p.getByLabel("Trim start").press("PageUp");
   await run("mix.mp4");
+  await p.getByRole("button", { name: "Audio", exact: true }).click();
   await p.getByLabel("Original audio", { exact: true }).click();
+  await p.getByRole("button", { name: "Layer", exact: true }).click();
   await p.getByLabel("Video", { exact: true }).click();
   await run("mute.mp4");
   await p.locator(".lane").nth(1).click();
   await p.getByLabel("Added sound", { exact: true }).click();
   await run("silent.mp4");
+  await p.getByRole("button", { name: "Layer", exact: true }).click();
   await p.getByLabel("Video", { exact: true }).click();
+  await p.getByRole("button", { name: "Audio", exact: true }).click();
   await p.getByLabel("Original audio", { exact: true }).click();
   await p.locator(".lane").nth(1).click();
   await p.getByLabel("Added sound", { exact: true }).click();
@@ -87,10 +109,28 @@ try {
   await p.locator(".lane").nth(2).waitFor();
   await run("sequence.mp4");
   await p.locator(".lane").nth(2).click();
+  await p.getByRole("button", { name: "Position", exact: true }).click();
   await p.getByLabel("Start time").fill("0");
+  await p.getByRole("button", { name: "Layer", exact: true }).click();
   await p.getByText("Inset", { exact: true }).click();
   await p.getByLabel("Add sound").setInputFiles(dir + "second.wav");
   await p.locator(".lane").nth(3).waitFor();
+  await p.getByLabel("Play", { exact: true }).click();
+  await p.waitForFunction(
+    () => {
+      const a = window.analyser;
+      if (!a) return false;
+      const levels = new Float32Array(a.frequencyBinCount);
+      a.getFloatFrequencyData(levels);
+      return [400, 800, 1200].every((freq) => {
+        const index = Math.round((freq * a.fftSize) / a.context.sampleRate);
+        return Math.max(...levels.slice(index - 2, index + 3)) > -60;
+      });
+    },
+    undefined,
+    { timeout: 10000 },
+  );
+  await p.getByLabel("Restart").click();
   await run("stack.mp4");
   function streams(file) {
     return JSON.parse(

@@ -1,3 +1,4 @@
+import { Mixer } from "./sound";
 import { baseVideo } from "./tracks";
 import {
   memo,
@@ -7,7 +8,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { Play, Pause, SkipBack } from "lucide-react";
+import { Play, Pause, SkipBack, LoaderCircle } from "lucide-react";
 import { endOf, projectLength, type Track } from "./tracks";
 import { formatTimeWithMs as stamp } from "./osivibe";
 
@@ -15,8 +16,10 @@ export type Transport = {
   seek: (at: number) => void;
   pause: () => void;
   time: number;
+  meters: Map<number, HTMLElement>;
+  cursor?: HTMLSpanElement | null;
 };
-type Channel = { el: HTMLMediaElement; gain?: GainNode; active: boolean };
+type Channel = { el: HTMLMediaElement; active: boolean };
 const Clip = memo(function Clip({
   track,
   channels,
@@ -24,7 +27,7 @@ const Clip = memo(function Clip({
   track: Track;
   channels: Map<number, Channel>;
 }) {
-  const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null);
+  const ref = useRef<HTMLVideoElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!,
       url = URL.createObjectURL(track.file);
@@ -33,22 +36,21 @@ const Clip = memo(function Clip({
     channels.set(track.id, channel);
     return () => {
       el.pause();
-      channel.gain?.disconnect();
+
       channels.delete(track.id);
       el.removeAttribute("src");
       el.load();
       URL.revokeObjectURL(url);
     };
   }, [track.file, track.id, channels]);
-  return track.video ? (
+  return (
     <video
+      muted
       playsInline
       preload="metadata"
       ref={ref}
       className={track.inset ? "inset" : ""}
     />
-  ) : (
-    <audio hidden preload="metadata" ref={ref} />
   );
 });
 
@@ -63,19 +65,20 @@ export function Player({
   onPlaying: (v: boolean) => void;
 }) {
   const channels = useRef(new Map<number, Channel>()).current;
-  const context = useRef<AudioContext | null>(null);
+  const mixer = useRef<Mixer | null>(null);
   const seek = useRef<HTMLInputElement>(null),
     time = useRef<HTMLOutputElement>(null);
   const clock = useRef({
     playing: false,
-    origin: 0,
+    run: 0,
     frame: 0,
     last: 0,
     pending: false,
     lastSeek: 0,
   }).current;
   const [playing, setPlaying] = useState(false);
-  const [error, warn] = useState(false);
+  const [error, warn] = useState("");
+  const [loading, prepare] = useState(false);
   const latest = useRef(tracks);
   const base = baseVideo(tracks);
   const duration = projectLength(tracks);
@@ -86,6 +89,11 @@ export function Player({
       c.el.pause();
       c.active = false;
     }
+    clock.run++;
+    mixer.current?.stop();
+    for (const meter of transport.current.meters.values())
+      meter.style.transform = "scaleX(0)";
+    prepare(false);
     clock.playing = false;
     setPlaying(false);
     onPlaying(false);
@@ -98,6 +106,14 @@ export function Player({
       Math.min(at, total),
     ));
     seek.current!.value = String(position);
+    transport.current.cursor?.style.setProperty(
+      "left",
+      (position / total) * 100 + "%",
+    );
+    seek.current!.style.setProperty(
+      "--progress",
+      (position / total) * 100 + "%",
+    );
     time.current!.textContent = stamp(position);
     const activeAt = Math.min(position, total - 0.001);
     // Don't decode covered video unless its audio is needed.
@@ -111,14 +127,7 @@ export function Player({
       if (show && !t.inset) covered = true;
       const el = c.el;
       if (el.hidden === show) el.hidden = !show;
-      const gain = t.audible ? t.gain : 0;
-      if (force) {
-        if (c.gain) {
-          c.gain.gain.setTargetAtTime(gain, c.gain.context.currentTime, 0.008);
-        } else if (el.volume !== gain) el.volume = gain;
-        if (el.muted !== !gain) el.muted = !gain;
-      }
-      if (!inRange || (!show && !gain)) {
+      if (!show) {
         if (c.active) el.pause();
         c.active = false;
         continue;
@@ -138,14 +147,14 @@ export function Player({
         el.play().catch((e) => {
           if (e.name !== "AbortError") {
             pause();
-            warn(true);
+            warn("Unable to play this clip. Try playing again.");
           }
         });
       }
     }
   }
   function jump(at: number) {
-    if (clock.playing) pause();
+    if (clock.playing || loading) pause();
     cancelAnimationFrame(clock.frame);
     clock.pending = true;
     const flush = (now: number) => {
@@ -162,24 +171,12 @@ export function Player({
   function step(now: number) {
     if (!clock.playing) return;
     if (now - clock.last >= 32) {
-      // Use the playing video as the time reference. A busy phone may not
-      // present its first frame until well after the Play gesture.
-      let at = (performance.now() - clock.origin) / 1000;
-      for (const track of latest.current) {
-        const c = channels.get(track.id);
-        if (
-          !track.video ||
-          !c?.active ||
-          c.el.seeking ||
-          c.el.ended ||
-          c.el.paused
-        )
-          continue;
-        const local = c.el.currentTime - track.trim[0];
-        if (local < 0) continue;
-        at = track.start + local;
-        clock.origin = performance.now() - at * 1000;
-        break;
+      const at = Math.max(
+        0,
+        mixer.current!.ctx.currentTime - mixer.current!.origin,
+      );
+      for (const [id, meter] of transport.current.meters) {
+        meter.style.transform = "scaleX(" + mixer.current!.level(id) + ")";
       }
       clock.last = now;
       update(at);
@@ -190,61 +187,40 @@ export function Player({
     }
     clock.frame = requestAnimationFrame(step);
   }
-  function toggle() {
-    if (playing) return pause();
+  async function toggle() {
+    if (playing || loading) return pause();
     cancelAnimationFrame(clock.frame);
     clock.pending = false;
-    warn(false);
-    if (window.AudioContext) {
-      const ctx = (context.current ??= new AudioContext());
-      void ctx.resume();
-      for (const c of channels.values())
-        if (!c.gain) {
-          c.el.volume = 1;
-          c.gain = ctx.createGain();
-          ctx
-            .createMediaElementSource(c.el)
-            .connect(c.gain)
-            .connect(ctx.destination);
-        }
-    }
+    const id = ++clock.run;
+    warn("");
+    prepare(true);
+    onPlaying(true);
     const at =
       transport.current.time >= duration - 0.01 ? 0 : transport.current.time;
-    clock.origin = performance.now() - at * 1000;
-    clock.playing = true;
-    setPlaying(true);
-    onPlaying(true);
-    update(at, true);
-    clock.frame = requestAnimationFrame(step);
+    try {
+      const audio = (mixer.current ??= new Mixer(new AudioContext()));
+      const ok = await audio.start(tracks, at, duration, (name) =>
+        warn("Can't preview audio from " + name),
+      );
+      if (!ok || id !== clock.run) return;
+      audio.levels(latest.current);
+      prepare(false);
+      clock.playing = true;
+      setPlaying(true);
+      update(at, true);
+      clock.frame = requestAnimationFrame(step);
+    } catch {
+      if (id === clock.run) {
+        pause();
+        warn("Audio couldn't start. Tap play to retry.");
+      }
+    }
   }
   useLayoutEffect(() => {
-    const previous = latest.current;
     latest.current = tracks;
     transport.current.seek = jump;
     transport.current.pause = pause;
-    // Route level adjustments straight to the mixer, skipping the timeline.
-    if (tracks !== previous && tracks.length === previous.length) {
-      const changed = tracks.filter((t, i) => t !== previous[i]);
-      if (changed.length === 1) {
-        const track = changed[0],
-          old = previous[tracks.indexOf(track)];
-        const channel = channels.get(track.id);
-        if (
-          channel?.gain &&
-          track.id === old.id &&
-          track.gain > 0 &&
-          old.gain > 0 &&
-          track.gain !== old.gain
-        ) {
-          channel.gain.gain.setTargetAtTime(
-            track.gain,
-            channel.gain.context.currentTime,
-            0.008,
-          );
-          return;
-        }
-      }
-    }
+    mixer.current?.levels(tracks);
     if (!clock.pending) update(transport.current.time, true);
   }, [tracks]);
   useEffect(() => {
@@ -255,7 +231,11 @@ export function Player({
     return () => {
       document.removeEventListener("visibilitychange", stop);
       cancelAnimationFrame(clock.frame);
-      void context.current?.close();
+      clock.run++;
+      mixer.current?.stop();
+      for (const meter of transport.current.meters.values())
+        meter.style.transform = "scaleX(0)";
+      void mixer.current?.ctx.close();
     };
   }, []);
   return (
@@ -269,17 +249,28 @@ export function Player({
             height: "auto",
           }}
         >
-          {tracks.map((t) => (
-            <Clip key={t.id} track={t} channels={channels} />
-          ))}
+          {tracks
+            .filter((t) => t.video)
+            .map((t) => (
+              <Clip key={t.id} track={t} channels={channels} />
+            ))}
         </div>
       </div>
       <div className="playback">
         <button aria-label="Restart" onClick={() => jump(0)}>
           <SkipBack />
         </button>
-        <button aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
-          {playing ? <Pause /> : <Play />}
+        <button
+          aria-label={playing || loading ? "Pause" : "Play"}
+          onClick={toggle}
+        >
+          {loading ? (
+            <LoaderCircle className="spin" />
+          ) : playing ? (
+            <Pause fill="currentColor" />
+          ) : (
+            <Play fill="currentColor" />
+          )}
         </button>
         <input
           type="range"
@@ -293,11 +284,7 @@ export function Player({
         />
         <output ref={time} /> / {stamp(duration)}
       </div>
-      {error && (
-        <small role="alert">
-          Playback stopped. Try playing again or muting a track.
-        </small>
-      )}
+      {error && <small role="alert">{error}</small>}
     </div>
   );
 }

@@ -23,9 +23,12 @@ import {
   type Track,
 } from "./tracks";
 import { filmstrip, formatTimeWithMs as stamp } from "./osivibe";
+import { Waveform } from "./Waveform";
 import { Player, type Transport } from "./Player";
 
 const thumbnails = new WeakMap<File, string[]>();
+const cleaners = new WeakMap<File, () => void>();
+const subscriptions = new WeakMap<File, Set<(images: string[]) => void>>();
 const Frames = memo(function Frames({
   file,
   paused,
@@ -36,18 +39,30 @@ const Frames = memo(function Frames({
   const [images, set] = useState(thumbnails.get(file) ?? []);
   useEffect(() => {
     if (paused || thumbnails.has(file)) return;
-    let close: (() => void) | undefined;
+    const listeners =
+      subscriptions.get(file) ?? new Set<(images: string[]) => void>();
+    subscriptions.set(file, listeners);
+    listeners.add(set);
     const timer = setTimeout(() => {
-      close = filmstrip(file, (frames) => {
-        if (frames.length === 8) {
-          thumbnails.set(file, frames);
-          set(frames);
-        }
+      if (thumbnails.has(file)) {
+        set(thumbnails.get(file)!);
+        return;
+      }
+      if (listeners.values().next().value !== set) return;
+      const close = filmstrip(file, (frames) => {
+        if (frames.length === 8) thumbnails.set(file, frames);
+        if (frames.length === 1 || frames.length === 8)
+          for (const listener of listeners) listener(frames);
       });
-    }, 250);
+      cleaners.set(file, close);
+    }, 180);
     return () => {
       clearTimeout(timer);
-      close?.();
+      listeners.delete(set);
+      if (!listeners.size) {
+        cleaners.get(file)?.();
+        cleaners.delete(file);
+      }
     };
   }, [file, paused]);
   return (
@@ -76,9 +91,10 @@ export function Editor({
   const [selected, select] = useState(tracks[0].id);
   const t = tracks.find((t) => t.id === selected) ?? tracks[0];
   const duration = projectLength(tracks);
-  const extent = Math.max(...tracks.map(endOf));
+  const [tool, setTool] = useState("Trim");
   const transport = useRef<Transport>({
     time: 0,
+    meters: new Map(),
     seek: () => {},
     pause: () => {},
   });
@@ -114,7 +130,8 @@ export function Editor({
     warn("");
     setDraft(undefined);
     select(c.id);
-    transport.current.seek(c.start);
+    setTool(c.video ? "Trim" : "Audio");
+    if (!playing) transport.current.seek(c.start);
   }
   function trim(values: number[]) {
     const fromStart = values[0] !== t.trim[0] || values[1] === t.trim[1];
@@ -157,6 +174,7 @@ export function Editor({
       back();
       return;
     }
+    transport.current.pause();
     change({ tracks: next });
     focus(next[0]);
   }
@@ -166,35 +184,76 @@ export function Editor({
       <div className="trackPanel" ref={panel} inert={adding}>
         {(warning || error) && <p role="alert">{warning || error}</p>}
         <div className="lanes">
+          <div className="ruler">
+            {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+              <span key={f}>{stamp(duration * f).slice(0, 5)}</span>
+            ))}
+          </div>
+          <div className="needle">
+            <span
+              ref={(el) => {
+                transport.current.cursor = el;
+              }}
+            />
+          </div>
           {tracks.map((c, i) => (
-            <button
-              key={c.id}
-              aria-pressed={t === c}
-              className={c.video ? "lane" : "lane sound"}
-              onClick={() => focus(c)}
-            >
-              {c.video ? <Film /> : <Music2 />}
-              <span className="laneBody">
+            <div className={"layer " + (c.video ? "" : "sound")} key={c.id}>
+              <button
+                className="mute"
+                aria-label={(c.audible ? "Mute " : "Unmute ") + c.file.name}
+                onClick={() =>
+                  change({
+                    tracks: tracks.map((item) =>
+                      item === c ? { ...item, audible: !item.audible } : item,
+                    ),
+                  })
+                }
+              >
+                {c.audible ? <Volume2 /> : <VolumeX />}
+                <span className="meter" aria-hidden="true">
+                  <i
+                    ref={(el) => {
+                      if (el) transport.current.meters.set(c.id, el);
+                      else transport.current.meters.delete(c.id);
+                    }}
+                  />
+                </span>
+              </button>
+              <button
+                aria-pressed={t === c}
+                aria-label={"Select " + c.file.name}
+                className="lane"
+                onClick={() => focus(c)}
+              >
                 <span
                   className="strip"
                   style={{
-                    left: (c.start / extent) * 100 + "%",
-                    width: (lengthOf(c) / extent) * 100 + "%",
+                    left: Math.min(98, (c.start / duration) * 100) + "%",
+                    width:
+                      Math.max(
+                        2,
+                        (Math.min(lengthOf(c), duration - c.start) / duration) *
+                          100,
+                      ) + "%",
                   }}
-                />
-                <span className="clipTitle">
-                  {i + 1} · {c.file.name}
+                >
+                  {!c.video && <Waveform track={c} />}
+                  {c.video && c === videos[0] && (
+                    <Frames file={c.file} paused={playing || dragging} />
+                  )}
+                  <span className="clipTitle">
+                    {c.video ? c.picture ? <Film /> : <EyeOff /> : <Music2 />}
+                    {c.file.name}
+                  </span>
                 </span>
-              </span>
-              {!c.audible && <VolumeX />}
-              {c.video && !c.picture && <EyeOff />}
-              <span>{stamp(c.start)}</span>
-            </button>
+              </button>
+            </div>
           ))}
         </div>
         <div className="inspector" key={t.id}>
           <div className="trackTitle">
             <strong>{t.file.name}</strong>
+            <small>{lengthOf(t).toFixed(2)}s</small>
             <button
               aria-label="Remove track"
               disabled={adding}
@@ -203,7 +262,21 @@ export function Editor({
               <Trash2 />
             </button>
           </div>
-          <div className="timing">
+          <div className="toolswitch">
+            {(t.video
+              ? ["Trim", "Audio", "Position", "Layer"]
+              : ["Trim", "Audio", "Position"]
+            ).map((x) => (
+              <button
+                key={x}
+                aria-pressed={tool === x}
+                onClick={() => setTool(x)}
+              >
+                {x}
+              </button>
+            ))}
+          </div>
+          <div className="timing" hidden={tool !== "Position"}>
             <label>
               Start (s)
               <input
@@ -232,61 +305,67 @@ export function Editor({
               {t.video ? "At end" : "At start"}
             </button>
           </div>
-          <div className="trimLabels">
-            <span>Trim</span>
-            <span>
-              {stamp(start)} – {stamp(end)}
-            </span>
-          </div>
-          <Slider.Root
-            className="slider"
-            value={draft ?? t.trim}
-            max={t.duration}
-            step={0.01}
-            minStepsBetweenThumbs={1}
-            onPointerDown={() => {
-              transport.current.pause();
-              drag(true);
-            }}
-            onPointerUp={() => drag(false)}
-            onPointerCancel={() => {
-              drag(false);
-              setDraft(undefined);
-            }}
-            onValueChange={scrub}
-            onValueCommit={commitTrim}
-          >
-            <Slider.Track className="rail">
-              {t.video && <Frames file={t.file} paused={playing || dragging} />}
-              <Slider.Range className="fill" />
-            </Slider.Track>
-            <Slider.Thumb aria-label="Trim start" />
-            <Slider.Thumb aria-label="Trim end" />
-          </Slider.Root>
-          <div className="edits">
-            <button
-              onClick={() => {
-                const local = start + transport.current.time - t.start;
-                if (local >= 0 && local < end - 0.01) trim([local, end]);
-                else warn("Seek inside this clip to set the start.");
+          <div hidden={tool !== "Trim"}>
+            <div className="trimLabels">
+              <span>Source range</span>
+              <span>
+                {stamp(start)} – {stamp(end)}
+              </span>
+            </div>
+            <Slider.Root
+              className="slider"
+              value={draft ?? t.trim}
+              max={t.duration}
+              step={0.01}
+              minStepsBetweenThumbs={1}
+              onPointerDown={() => {
+                transport.current.pause();
+                drag(true);
               }}
-            >
-              Set start
-            </button>
-            <button onClick={() => trim([0, t.duration])}>Reset trim</button>
-            <button
-              onClick={() => {
-                const local = start + transport.current.time - t.start;
-                if (local > start + 0.01 && local <= t.duration)
-                  trim([start, local]);
-                else warn("Seek inside this clip to set the end.");
+              onPointerUp={() => drag(false)}
+              onPointerCancel={() => {
+                drag(false);
+                setDraft(undefined);
               }}
+              onValueChange={scrub}
+              onValueCommit={commitTrim}
             >
-              Set end
-            </button>
+              <Slider.Track className="rail">
+                {t.video ? (
+                  <Frames file={t.file} paused={playing || dragging} />
+                ) : (
+                  <Waveform track={t} full />
+                )}
+                <Slider.Range className="fill" />
+              </Slider.Track>
+              <Slider.Thumb aria-label="Trim start" />
+              <Slider.Thumb aria-label="Trim end" />
+            </Slider.Root>
+            <div className="edits">
+              <button
+                onClick={() => {
+                  const local = start + transport.current.time - t.start;
+                  if (local >= 0 && local < end - 0.01) trim([local, end]);
+                  else warn("Seek inside this clip to set the start.");
+                }}
+              >
+                Set start
+              </button>
+              <button onClick={() => trim([0, t.duration])}>Reset trim</button>
+              <button
+                onClick={() => {
+                  const local = start + transport.current.time - t.start;
+                  if (local > start + 0.01 && local <= t.duration)
+                    trim([start, local]);
+                  else warn("Seek inside this clip to set the end.");
+                }}
+              >
+                Set end
+              </button>
+            </div>
           </div>
           {t.video && (
-            <div className="layerTools">
+            <div className="layerTools" hidden={tool !== "Layer"}>
               <button
                 aria-label="Video"
                 aria-pressed={t.picture}
@@ -316,7 +395,7 @@ export function Editor({
               )}
             </div>
           )}
-          <div className="audioTools">
+          <div className="audioTools" hidden={tool !== "Audio"}>
             <button
               aria-label={soundLabel}
               aria-pressed={t.audible}
@@ -332,12 +411,15 @@ export function Editor({
               step=".01"
               aria-label={soundLabel + " volume"}
               disabled={!t.audible}
+              style={
+                { "--progress": t.gain * 100 + "%" } as React.CSSProperties
+              }
               value={t.gain}
               onChange={(e) => patch({ gain: +e.target.value })}
             />
             <span>{Math.round(t.gain * 100)}%</span>
           </div>
-          <small>
+          <small hidden={tool !== "Position" && tool !== "Layer"}>
             {t.video
               ? (isFirst ? "This clip sets the project aspect ratio. " : "") +
                 "Later layers appear in front."

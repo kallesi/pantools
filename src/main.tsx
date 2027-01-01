@@ -94,6 +94,8 @@ function App() {
   const [progress, report] = useState<number>();
   const [history, save] = useState<Result[]>([]);
   const [result, finish] = useState<Result>();
+  const cancel = useRef<AbortController | null>(null);
+  const [stage, setStage] = useState("");
   const worker = useRef<FFmpeg | null>(null);
   const busy = progress !== undefined;
   const audio = !editing && input === "Audio";
@@ -148,15 +150,40 @@ function App() {
     warn("");
     report(0);
     const engine = (worker.current = new FFmpeg());
+    const controller = (cancel.current = new AbortController());
+    setStage(editing ? "Preparing video" : "Converting audio");
     try {
-      const output = await render(
+      let output: File | undefined;
+      if (editing) {
+        try {
+          const { nativeExport } = await import("./native");
+          setStage("Encoding MP4");
+          let last = 0;
+          output = await nativeExport(mix, controller.signal, (percent) => {
+            if (worker.current === engine && percent > last) {
+              last = percent;
+              report(Math.min(99, percent));
+            }
+          });
+        } catch (e) {
+          controller.signal.throwIfAborted();
+          console.info("Using compatibility encoder", e);
+          setStage("Encoding in compatibility mode");
+          report(0);
+        }
+      }
+      controller.signal.throwIfAborted();
+      output ??= await render(
         engine,
         inputFile,
         editing ? "MP4" : format,
         quality.split(" ")[0],
         mix,
-        report,
+        (p) => {
+          if (worker.current === engine) report(p);
+        },
       );
+      controller.signal.throwIfAborted();
       const item = { file: output, url: URL.createObjectURL(output) };
       save((prev) => [item, ...prev]);
       finish(item);
@@ -261,7 +288,10 @@ function App() {
           </div>
         </header>
       )}
-      <main key={title} className={active ? "output" : ""}>
+      <main
+        key={title}
+        className={active ? "output" : editing ? "startPage" : "convertPage"}
+      >
         <h1>{active ? (busy ? "Exporting MP4" : "Export ready") : title}</h1>
         <p>
           {active
@@ -269,7 +299,7 @@ function App() {
               ? "Keep Pantools open while exporting."
               : "Save or share your video."
             : editing
-              ? "Trim clips, stack video layers, and mix audio."
+              ? "Cut footage, layer clips and mix sound."
               : "Extract high-quality audio from your files."}
         </p>
         <article>
@@ -328,23 +358,33 @@ function App() {
                   void pickFiles(Array.from(e.dataTransfer.files));
                 }}
               >
-                <img
-                  src={import.meta.env.BASE_URL + "folder.svg"}
-                  alt=""
-                  width="182"
-                />
-                <h2>
-                  {editing
-                    ? "Start with a video"
-                    : audio
-                      ? "Drop your audio here"
-                      : "Drop your video here"}
-                </h2>
+                {editing ? (
+                  <img
+                    className="cover"
+                    src={import.meta.env.BASE_URL + "coast.svg"}
+                    alt=""
+                  />
+                ) : (
+                  <img
+                    src={import.meta.env.BASE_URL + "folder.svg"}
+                    alt=""
+                    width="182"
+                  />
+                )}
+                {!editing && (
+                  <h2>
+                    {editing
+                      ? "Start with a video"
+                      : audio
+                        ? "Drop your audio here"
+                        : "Drop your video here"}
+                  </h2>
+                )}
                 <small>
                   {audio
                     ? "MP3, WAV, M4A, AAC, OGG, FLAC"
                     : editing
-                      ? "Select one or more clips from Photos or Files"
+                      ? "Select clips from Photos or Files"
                       : "MOV, MP4, M4V, WebM, MKV"}
                 </small>
                 <span className="primary">
@@ -354,7 +394,7 @@ function App() {
                     : audio
                       ? "Choose audio"
                       : editing
-                        ? "Choose videos"
+                        ? "New project"
                         : "Choose video"}
                 </span>
                 <input
@@ -410,18 +450,22 @@ function App() {
             )}
           </fieldset>
           {busy && (
-            <div className="row">
-              <progress max="100" value={progress} />
-              {progress ? progress + "%" : "Preparing…"}
-              <button
-                onClick={() => {
-                  worker.current?.terminate();
-                  worker.current = null;
-                  report(undefined);
-                }}
-              >
-                Cancel
-              </button>
+            <div className="exportStatus">
+              <strong>{stage}</strong>
+              <div className="row">
+                <progress max="100" value={progress} />
+                {progress ? progress + "%" : "Preparing…"}
+                <button
+                  onClick={() => {
+                    cancel.current?.abort();
+                    worker.current?.terminate();
+                    worker.current = null;
+                    report(undefined);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           )}
           {result && (
@@ -458,6 +502,19 @@ function App() {
           )}
           {error && <p role="alert">{error}</p>}
         </article>
+        {editing && !active && history.length > 0 && (
+          <section className="recents">
+            <h2>Recent exports</h2>
+            {history.slice(0, 3).map(({ file, url }) => (
+              <a key={url} download={file.name} href={url}>
+                {file.type.startsWith("video") ? <Film /> : <Music2 />}
+                <span>{file.name}</span>
+                <small>{formatFileSize(file.size)}</small>
+                <Download />
+              </a>
+            ))}
+          </section>
+        )}
         <footer>
           <ShieldCheck />
           Your files stay on your device

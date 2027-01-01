@@ -1,3 +1,4 @@
+import { Captions } from "./Captions";
 import { EditSession, splitElement } from "./opencut/session";
 import { Ruler } from "./Ruler";
 import { Frames } from "./Frames";
@@ -65,6 +66,8 @@ export function Editor({
     session.selected = id;
     setSelected(id);
   }
+  const [generating, setGenerating] = useState(false);
+  const [cc, setCC] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [scroll, setScroll] = useState(0);
   const [snapping, snap] = useState(true);
@@ -97,6 +100,7 @@ export function Editor({
     const finish = () => session.finish();
     function keyboard(e: KeyboardEvent) {
       if (
+        !cc &&
         (e.metaKey || e.ctrlKey) &&
         e.key.toLowerCase() === "z" &&
         !(e.target instanceof HTMLInputElement)
@@ -117,7 +121,7 @@ export function Editor({
       window.removeEventListener("blur", finish);
       window.removeEventListener("keydown", keyboard);
     };
-  }, [session]);
+  }, [session, cc]);
   function cut() {
     transport.current.pause();
     const pieces = splitElement(t, transport.current.time);
@@ -285,6 +289,9 @@ export function Editor({
       onPointerDownCapture={(e) => session.down(e.pointerId)}
     >
       <Player
+        generating={generating}
+        captionsOpen={cc}
+        toggleCaptions={() => setCC(!cc)}
         snapping={snapping}
         selected={t.id}
         select={(id) => {
@@ -669,8 +676,19 @@ export function Editor({
             </div>
           </div>
         </div>
+        {cc && (
+          <Captions
+            busy={setGenerating}
+            key={"captions-" + t.id}
+            track={t}
+            tracks={tracks}
+            patch={patch}
+            clock={transport.current}
+            close={() => setCC(false)}
+          />
+        )}
       </section>
-      <div className="dock">
+      <div className="dock" inert={generating}>
         <button disabled={adding} onClick={back}>
           <ChevronLeft />
           Back

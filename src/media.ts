@@ -1,3 +1,4 @@
+import { paint, lineAt, timelineCues } from "./captions";
 import { isFull, pixels } from "./placement";
 import { baseVideo } from "./tracks";
 import { FFmpeg, FFFSType } from "@ffmpeg/ffmpeg";
@@ -39,6 +40,7 @@ async function compose(engine: FFmpeg, mix: Mix) {
   const args: string[] = [],
     graph: string[] = [],
     audio: string[] = [];
+  const cues = timelineCues(mix.tracks);
   const visible = inputs.filter((t) => t.picture);
   const single =
     visible.length === 1 &&
@@ -74,6 +76,7 @@ async function compose(engine: FFmpeg, mix: Mix) {
     const stream = streams.find((s) => s.codec_type === "video");
     // Untouched compatible video can be remuxed when only audio changes.
     copy =
+      !cues.length &&
       single &&
       t.trim[0] === 0 &&
       t.trim[1] === t.duration &&
@@ -95,14 +98,47 @@ async function compose(engine: FFmpeg, mix: Mix) {
   }
   if (audio.length > 1)
     graph.push(audio.join("") + `amix=inputs=${audio.length}:normalize=0[mix]`);
-  if (graph.length) args.push("-filter_complex", graph.join(";"));
+
   const first = inputs.indexOf(visible[0]);
-  args.push(
-    "-t",
-    String(duration),
-    "-map",
-    copy ? first + ":v:0" : single ? "[v" + first + "]" : "[bg" + layer + "]",
-  );
+  let output = copy
+    ? first + ":v:0"
+    : single
+      ? "[v" + first + "]"
+      : "[bg" + layer + "]";
+  if (cues.length) {
+    // One transparent PNG per caption change. The concat demuxer holds each
+    // image until the next timestamp, avoiding a video decoder per subtitle.
+    const times = [
+      ...new Set([0, ...cues.flatMap((c) => [c.start, c.end]), duration]),
+    ].sort((a, b) => a - b);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d")!;
+    const manifest: string[] = [];
+    for (const [i, time] of times.entries()) {
+      ctx.clearRect(0, 0, w, h);
+      paint(ctx, lineAt(cues, time));
+      const blob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((b) =>
+          b ? resolve(b) : reject(Error("Caption render failed")),
+        ),
+      );
+      await engine.writeFile(
+        "cc" + i + ".png",
+        new Uint8Array(await blob.arrayBuffer()),
+      );
+      manifest.push("file cc" + i + ".png");
+      if (i + 1 < times.length)
+        manifest.push("duration " + (times[i + 1] - time).toFixed(6));
+    }
+    await engine.writeFile("cc.txt", manifest.join("\n") + "\n");
+    args.push("-f", "concat", "-i", "cc.txt");
+    graph.push(output + "[" + inputs.length + ":v]overlay=0:0[captioned]");
+    output = "[captioned]";
+  }
+  if (graph.length) args.push("-filter_complex", graph.join(";"));
+  args.push("-t", String(duration), "-map", output);
   if (audio.length)
     args.push("-map", audio.length === 1 ? audio[0] : "[mix]", "-c:a", "aac");
   else args.push("-an");

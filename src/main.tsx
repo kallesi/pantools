@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -65,7 +65,14 @@ function Select({
 }
 function App() {
   const [dark, theme] = useState(localStorage.theme === "dark");
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = dark ? "dark" : "light";
+    const color = getComputedStyle(root).getPropertyValue("--bg").trim();
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", color);
+  }, [dark]);
   const [editing, mode] = useState(true);
   const [input, source] = useState("Video");
   const [format, target] = useState("MP3");

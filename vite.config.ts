@@ -2,7 +2,6 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
-  preview: { allowedHosts: [".preview.chatgpt.site"] },
   optimizeDeps: { exclude: ["@ffmpeg/ffmpeg", "@ffmpeg/core"] },
   plugins: [
     VitePWA({

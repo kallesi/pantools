@@ -39,3 +39,5 @@ Use the gear on the home screen to save dark mode, the size for new projects and
 Run `node check-settings.mjs` after building to exercise update detection, offline behavior, deferral, activation and preference persistence against a temporary local server.
 
 Run `node check-gestures.mjs` against the local production preview to test touch gestures and verify video placement and sound timing in the downloaded MP4. Use `FALLBACK=1 node check-gestures.mjs` to exercise the compatibility encoder.
+
+Preview and timeline controls use [use-gesture](https://github.com/pmndrs/use-gesture) under the MIT license. See [third-party notices](public/NOTICES.txt).

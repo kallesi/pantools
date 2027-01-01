@@ -55,6 +55,12 @@ try {
   const lane = p.locator(".lane").nth(1);
   await lane.tap();
   const b = await lane.boundingBox();
+  await drag(b.x + 0.1 * b.width, b.y + 20, b.width * 0.2, 0);
+  assert.equal(
+    await lane.locator(".strip").evaluate((el) => el.style.left),
+    "50%",
+    "empty lane must not move clip",
+  );
   await drag(b.x + 0.75 * b.width, b.y + 20, -0.525 * b.width, 0);
   const left = await lane.locator(".strip").evaluate((el) => el.style.left);
   assert.equal(left, "0%");
@@ -67,6 +73,23 @@ try {
   await p.waitForTimeout(200);
   const scale = p.getByLabel("Video scale");
   assert.ok(Math.abs(+(await scale.inputValue()) - 50) <= 1);
+  const layer = p.locator(".picture").last();
+  const before = await layer.boundingBox();
+  await drag(x, y, 2, 2);
+  assert.deepEqual(await layer.boundingBox(), before, "tap jitter");
+  // Rotate a two-finger contact without changing the distance in pixels.
+  await touch("touchStart", [x - 35, y], [x + 35, y]);
+  await touch("touchMove", [x, y - 35], [x, y + 35]);
+  await touch("touchEnd");
+  assert.ok(
+    Math.abs(+(await scale.inputValue()) - 50) <= 1,
+    "aspect independent pinch",
+  );
+  await p.touchscreen.tap(canvas.x + 15, y);
+  assert.equal(
+    await p.locator(".lane").first().getAttribute("aria-pressed"),
+    "true",
+  );
   await drag(x, y, -canvas.width * 0.2, -canvas.height * 0.2);
   const picture = p.locator(".picture").last();
   const pos = await picture.boundingBox();

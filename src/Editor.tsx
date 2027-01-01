@@ -268,14 +268,8 @@ export function Editor({
                 aria-pressed={t === c}
                 aria-label={"Select " + c.file.name}
                 className="lane"
-                onPointerDown={(e) => gestures.down(e, c)}
-                onPointerMove={gestures.move}
-                onPointerUp={gestures.up}
-                onPointerCancel={gestures.up}
-                onLostPointerCapture={gestures.up}
-                onClick={(e) => {
-                  if (!e.detail || !gestures.suppress.current) focus(c);
-                }}
+                {...gestures(c)}
+                onClick={() => focus(c)}
               >
                 <span
                   className="strip"

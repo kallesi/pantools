@@ -1,0 +1,400 @@
+import { useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import * as Dialog from "@radix-ui/react-dialog";
+import {
+  ArrowRight,
+  ArrowRightLeft,
+  ChevronDown,
+  Clapperboard,
+  Download,
+  FileAudio,
+  Film,
+  History,
+  Moon,
+  Music2,
+  Plus,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  X,
+  Share,
+  Check,
+} from "lucide-react";
+import { FFmpeg } from "@ffmpeg/ffmpeg";
+import { render, type Mix } from "./media";
+import { Editor } from "./Editor";
+import "./style.css";
+
+const defaults: Mix = {
+  trim: [0, 0],
+  picture: true,
+  original: true,
+  added: true,
+  volume: 1,
+  gain: 0.6,
+};
+type Result = { file: File; url: string };
+function Select({
+  value,
+  options,
+  set,
+  label,
+}: {
+  value: string;
+  options: string[];
+  set: (s: string) => void;
+  label: string;
+}) {
+  return (
+    <label className="select">
+      {value}
+      <ChevronDown />
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      >
+        {options.map((x) => (
+          <option key={x}>{x}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+function App() {
+  const [dark, theme] = useState(localStorage.theme === "dark");
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const [editing, mode] = useState(false);
+  const [input, source] = useState("Video");
+  const [format, target] = useState("MP3");
+  const [quality, rate] = useState("192 kbps");
+  const [file, choose] = useState<File>();
+  const [drag, over] = useState(false);
+  const [mix, setMix] = useState(defaults);
+  const [error, warn] = useState("");
+  const [progress, report] = useState<number>();
+  const [history, save] = useState<Result[]>([]);
+  const [result, finish] = useState<Result>();
+  const worker = useRef<FFmpeg | null>(null);
+  const busy = progress !== undefined;
+  const audio = !editing && input === "Audio";
+  const title = editing ? "Video editor" : "File converter";
+  function reset() {
+    choose(undefined);
+    finish(undefined);
+    warn("");
+    setMix(defaults);
+  }
+  function pick(f?: File) {
+    over(false);
+    if (!f) return;
+    const valid = audio
+      ? /\.(wav|m4a|mp3|aac|ogg|flac)$/i
+      : /\.(mov|mp4|m4v|webm|mkv)$/i;
+    if (
+      !valid.test(f.name) &&
+      !f.type.startsWith(audio ? "audio/" : "video/")
+    ) {
+      warn("Choose a supported " + (audio ? "audio" : "video") + " file.");
+      return;
+    }
+    reset();
+    choose(f);
+  }
+  async function run() {
+    if (!file || busy) return;
+    document
+      .querySelectorAll("video,audio")
+      .forEach((el) => (el as HTMLMediaElement).pause());
+    warn("");
+    report(0);
+    const engine = (worker.current = new FFmpeg());
+    try {
+      const output = await render(
+        engine,
+        file,
+        editing ? "MP4" : format,
+        quality.split(" ")[0],
+        mix,
+        report,
+      );
+      const item = { file: output, url: URL.createObjectURL(output) };
+      save((prev) => [item, ...prev]);
+      finish(item);
+    } catch (e) {
+      if (worker.current === engine) {
+        console.error(e);
+        warn(
+          editing
+            ? "Export failed. Try a shorter clip or a different sound."
+            : "Conversion failed. Make sure the file contains playable audio.",
+        );
+      }
+    } finally {
+      engine.terminate();
+      if (worker.current === engine) {
+        worker.current = null;
+        report(undefined);
+      }
+    }
+  }
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <strong>
+            <img src="/icon.svg" width="36" alt="" />
+            Pantools
+          </strong>
+          <nav>
+            {[false, true].map((editor) => {
+              const Icon = editor ? Clapperboard : ArrowRightLeft;
+              return (
+                <button
+                  key={String(editor)}
+                  disabled={busy}
+                  aria-pressed={editor === editing}
+                  onClick={() => {
+                    if (editor === editing) return;
+                    if (audio || result) reset();
+                    else setMix(defaults);
+                    source("Video");
+                    mode(editor);
+                    warn("");
+                  }}
+                >
+                  <Icon />
+                  {editor ? "Video editor" : "Converter"}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="tools">
+            <Dialog.Root>
+              <Dialog.Trigger aria-label="History">
+                <History />
+                <span>History</span>
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Overlay className="shade" />
+                <Dialog.Content className="modal">
+                  <div className="row">
+                    <Dialog.Title>History</Dialog.Title>
+                    <Dialog.Close aria-label="Close">
+                      <X />
+                    </Dialog.Close>
+                  </div>
+                  <Dialog.Description>
+                    {history.length
+                      ? "Downloads from this session"
+                      : "Your converted files will appear here until you close or reload this tab."}
+                  </Dialog.Description>
+                  {history.map(({ file, url }) => (
+                    <a
+                      className="row"
+                      key={url}
+                      download={file.name}
+                      href={url}
+                    >
+                      {file.name}
+                      <Download />
+                    </a>
+                  ))}
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+            <i />
+            <button
+              aria-label="Toggle theme"
+              onClick={() => {
+                localStorage.theme = dark ? "light" : "dark";
+                theme(!dark);
+              }}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+          </div>
+        </div>
+      </header>
+      <main key={title}>
+        <h1>{title}</h1>
+        <p>
+          {editing
+            ? "Trim your video, mix sounds, and export as MP4."
+            : "Extract high-quality audio from your files."}
+        </p>
+        <article>
+          <fieldset disabled={busy} hidden={!!result}>
+            {!editing && (
+              <div className="formats">
+                <div className="field">
+                  <b>{audio ? <FileAudio /> : <Film />}</b>
+                  <div>
+                    From
+                    <Select
+                      label="From"
+                      value={input}
+                      options={["Video", "Audio"]}
+                      set={(s) => {
+                        source(s);
+                        reset();
+                      }}
+                    />
+                  </div>
+                </div>
+                <ArrowRight />
+                <div className="field">
+                  <b>
+                    <Music2 />
+                  </b>
+                  <div>
+                    To
+                    <Select
+                      label="To"
+                      value={format}
+                      options={["MP3", "WAV"]}
+                      set={target}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+            {!file ? (
+              <label
+                className={"zone " + (drag ? "drag" : "")}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  over(true);
+                }}
+                onDragLeave={() => over(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  pick(e.dataTransfer.files[0]);
+                }}
+              >
+                <img src="/folder.svg" alt="" width="182" />
+                <h2>Drop your {audio ? "audio" : "video"} here</h2>
+                <small>
+                  {audio
+                    ? "MP3, WAV, M4A, AAC, OGG, FLAC"
+                    : "MOV, MP4, M4V, WebM, MKV"}
+                </small>
+                <span className="primary">
+                  <Plus />
+                  Choose {audio ? "audio" : "video"}
+                </span>
+                <input
+                  aria-label="Choose file"
+                  type="file"
+                  accept={
+                    audio ? "audio/*" : "video/*,.mov,.mp4,.m4v,.mkv,.webm"
+                  }
+                  onChange={(e) => pick(e.target.files?.[0])}
+                />
+              </label>
+            ) : (
+              <>
+                <div className="row file">
+                  {audio ? <FileAudio /> : <Film />}
+                  <div>
+                    {file.name}
+                    <small>{(file.size / 1e6).toFixed(2)} MB</small>
+                  </div>
+                  <button aria-label="Remove file" onClick={reset}>
+                    <X />
+                  </button>
+                </div>
+                {editing && (
+                  <Editor
+                    file={file}
+                    mix={mix}
+                    change={(patch) => setMix((m) => ({ ...m, ...patch }))}
+                  />
+                )}
+              </>
+            )}
+            {!editing && (
+              <div className="row quality">
+                <SlidersHorizontal />
+                Audio quality
+                {format === "MP3" ? (
+                  <Select
+                    label="Audio quality"
+                    value={quality}
+                    options={["128 kbps", "192 kbps", "256 kbps", "320 kbps"]}
+                    set={rate}
+                  />
+                ) : (
+                  <span>PCM 16-bit</span>
+                )}
+              </div>
+            )}
+            {file && !busy && (
+              <button
+                className="primary full"
+                disabled={editing && !mix.trim[1]}
+                onClick={run}
+              >
+                {editing ? "Export MP4" : "Convert to " + format}
+                <ArrowRight />
+              </button>
+            )}
+          </fieldset>
+          {busy && (
+            <div className="row">
+              <progress max="100" value={progress} />
+              {progress ? progress + "%" : "Preparing…"}
+              <button
+                onClick={() => {
+                  worker.current?.terminate();
+                  worker.current = null;
+                  report(undefined);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+          {result && (
+            <div className="result">
+              <Check />
+              <h2>{result.file.name}</h2>
+              {editing ? (
+                <video playsInline controls src={result.url} />
+              ) : (
+                <audio controls src={result.url} />
+              )}
+              <a
+                className="primary"
+                href={result.url}
+                download={result.file.name}
+              >
+                <Download />
+                Download
+              </a>
+              {navigator.canShare?.({ files: [result.file] }) && (
+                <button
+                  onClick={() =>
+                    navigator.share({ files: [result.file] }).catch(() => {})
+                  }
+                >
+                  <Share />
+                  Share
+                </button>
+              )}
+              <button onClick={() => finish(undefined)}>
+                Back to {editing ? "editor" : "converter"}
+              </button>
+            </div>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </article>
+        <footer>
+          <ShieldCheck />
+          Your files stay on your device
+        </footer>
+      </main>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

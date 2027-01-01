@@ -126,7 +126,10 @@ export function Player({
       const local = t.trim[0] + activeAt - t.start;
       if (
         (!c.active ||
-          (!el.seeking && Math.abs(el.currentTime - local) > 0.28)) &&
+          (!force &&
+            !el.seeking &&
+            el.readyState >= 3 &&
+            Math.abs(el.currentTime - local) > 0.28)) &&
         Math.abs(el.currentTime - local) > 0.005
       )
         el.currentTime = local;
@@ -159,7 +162,25 @@ export function Player({
   function step(now: number) {
     if (!clock.playing) return;
     if (now - clock.last >= 32) {
-      const at = (now - clock.origin) / 1000;
+      // Use the playing video as the time reference. A busy phone may not
+      // present its first frame until well after the Play gesture.
+      let at = (performance.now() - clock.origin) / 1000;
+      for (const track of latest.current) {
+        const c = channels.get(track.id);
+        if (
+          !track.video ||
+          !c?.active ||
+          c.el.seeking ||
+          c.el.ended ||
+          c.el.paused
+        )
+          continue;
+        const local = c.el.currentTime - track.trim[0];
+        if (local < 0) continue;
+        at = track.start + local;
+        clock.origin = performance.now() - at * 1000;
+        break;
+      }
       clock.last = now;
       update(at);
       if (at >= projectLength(latest.current)) {
@@ -197,10 +218,33 @@ export function Player({
     clock.frame = requestAnimationFrame(step);
   }
   useLayoutEffect(() => {
+    const previous = latest.current;
     latest.current = tracks;
     transport.current.seek = jump;
     transport.current.pause = pause;
-    // A gain or visibility change should not seek all playing decoders.
+    // Route level adjustments straight to the mixer, skipping the timeline.
+    if (tracks !== previous && tracks.length === previous.length) {
+      const changed = tracks.filter((t, i) => t !== previous[i]);
+      if (changed.length === 1) {
+        const track = changed[0],
+          old = previous[tracks.indexOf(track)];
+        const channel = channels.get(track.id);
+        if (
+          channel?.gain &&
+          track.id === old.id &&
+          track.gain > 0 &&
+          old.gain > 0 &&
+          track.gain !== old.gain
+        ) {
+          channel.gain.gain.setTargetAtTime(
+            track.gain,
+            channel.gain.context.currentTime,
+            0.008,
+          );
+          return;
+        }
+      }
+    }
     if (!clock.pending) update(transport.current.time, true);
   }, [tracks]);
   useEffect(() => {

@@ -65,7 +65,7 @@ function App() {
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? "dark" : "light";
-    const color = getComputedStyle(root).getPropertyValue("--bg").trim();
+    const color = getComputedStyle(root).getPropertyValue("--card").trim();
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", color);

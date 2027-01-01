@@ -31,7 +31,7 @@ try {
   p.setDefaultTimeout(45000);
   p.on("pageerror", console.log);
   p.on("console", (m) => console.log(m.text().slice(0, 200)));
-  await p.goto("http://localhost:3000");
+  await p.goto("http://localhost:3000/pantools/");
   await p.waitForTimeout(800);
 
   await p.setViewportSize({ width: 390, height: 844 });
@@ -39,6 +39,7 @@ try {
   await p.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await p.context().setOffline(true);
   await p.reload();
+  await p.getByRole("button", { name: "Converter", exact: true }).click();
   await p.getByLabel("Choose file").setInputFiles(dir + "input.mov");
   async function run(name) {
     await p.getByText(/Convert to MP3|Export MP4/).click();

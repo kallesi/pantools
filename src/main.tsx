@@ -23,6 +23,7 @@ import {
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { render, type Mix } from "./media";
 import { Editor } from "./Editor";
+import { formatFileSize, getFileType } from "./osivibe";
 import "./style.css";
 
 const defaults: Mix = {
@@ -32,6 +33,7 @@ const defaults: Mix = {
   added: true,
   volume: 1,
   gain: 0.6,
+  size: "720p",
 };
 type Result = { file: File; url: string };
 function Select({
@@ -64,7 +66,7 @@ function Select({
 function App() {
   const [dark, theme] = useState(localStorage.theme === "dark");
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  const [editing, mode] = useState(false);
+  const [editing, mode] = useState(true);
   const [input, source] = useState("Video");
   const [format, target] = useState("MP3");
   const [quality, rate] = useState("192 kbps");
@@ -88,13 +90,7 @@ function App() {
   function pick(f?: File) {
     over(false);
     if (!f) return;
-    const valid = audio
-      ? /\.(wav|m4a|mp3|aac|ogg|flac)$/i
-      : /\.(mov|mp4|m4v|webm|mkv)$/i;
-    if (
-      !valid.test(f.name) &&
-      !f.type.startsWith(audio ? "audio/" : "video/")
-    ) {
+    if (getFileType(f) !== (audio ? "audio" : "video")) {
       warn("Choose a supported " + (audio ? "audio" : "video") + " file.");
       return;
     }
@@ -143,11 +139,15 @@ function App() {
       <header>
         <div className="bar">
           <strong>
-            <img src="/icon.svg" width="36" alt="" />
+            <img
+              src={import.meta.env.BASE_URL + "icon.svg"}
+              width="36"
+              alt=""
+            />
             Pantools
           </strong>
           <nav>
-            {[false, true].map((editor) => {
+            {[true, false].map((editor) => {
               const Icon = editor ? Clapperboard : ArrowRightLeft;
               return (
                 <button
@@ -216,7 +216,7 @@ function App() {
           </div>
         </div>
       </header>
-      <main key={title}>
+      <main key={title} className={editing && file ? "cut" : ""}>
         <h1>{title}</h1>
         <p>
           {editing
@@ -272,12 +272,24 @@ function App() {
                   pick(e.dataTransfer.files[0]);
                 }}
               >
-                <img src="/folder.svg" alt="" width="182" />
-                <h2>Drop your {audio ? "audio" : "video"} here</h2>
+                <img
+                  src={import.meta.env.BASE_URL + "folder.svg"}
+                  alt=""
+                  width="182"
+                />
+                <h2>
+                  {editing
+                    ? "Start with a video"
+                    : audio
+                      ? "Drop your audio here"
+                      : "Drop your video here"}
+                </h2>
                 <small>
                   {audio
                     ? "MP3, WAV, M4A, AAC, OGG, FLAC"
-                    : "MOV, MP4, M4V, WebM, MKV"}
+                    : editing
+                      ? "Choose a clip from Photos or Files"
+                      : "MOV, MP4, M4V, WebM, MKV"}
                 </small>
                 <span className="primary">
                   <Plus />
@@ -286,9 +298,7 @@ function App() {
                 <input
                   aria-label="Choose file"
                   type="file"
-                  accept={
-                    audio ? "audio/*" : "video/*,.mov,.mp4,.m4v,.mkv,.webm"
-                  }
+                  accept={audio ? "audio/*" : "video/*"}
                   onChange={(e) => pick(e.target.files?.[0])}
                 />
               </label>
@@ -298,7 +308,7 @@ function App() {
                   {audio ? <FileAudio /> : <Film />}
                   <div>
                     {file.name}
-                    <small>{(file.size / 1e6).toFixed(2)} MB</small>
+                    <small>{formatFileSize(file.size)}</small>
                   </div>
                   <button aria-label="Remove file" onClick={reset}>
                     <X />
@@ -327,6 +337,17 @@ function App() {
                 ) : (
                   <span>PCM 16-bit</span>
                 )}
+              </div>
+            )}
+            {editing && file && (
+              <div className="row quality">
+                <SlidersHorizontal /> Export size
+                <Select
+                  label="Export size"
+                  value={mix.size}
+                  options={["720p", "1080p", "Original"]}
+                  set={(size) => setMix((m) => ({ ...m, size }))}
+                />
               </div>
             )}
             {file && !busy && (

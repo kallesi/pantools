@@ -2,10 +2,13 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  base: "/pantools/",
   optimizeDeps: { exclude: ["@ffmpeg/ffmpeg", "@ffmpeg/core"] },
   plugins: [
     VitePWA({
       manifest: {
+        start_url: "/pantools/",
+        scope: "/pantools/",
         name: "Pantools",
         short_name: "Pantools",
         display: "standalone",

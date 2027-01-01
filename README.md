@@ -1,15 +1,23 @@
 # Pantools
 
+[Open Pantools](https://kallesi.github.io/pantools/)
+
 An installable React and TypeScript converter and video editor. Files are processed in the browser using [FFmpeg.wasm](https://ffmpegwasm.netlify.app/). The interface uses Radix UI, Lucide, and Inter.
 
 - Extract MP3 or WAV from video, including MOV and MP4, or convert an audio file.
-- Trim a video and layer one sound file starting at the trim point. Switch picture, source audio and added sound on or off independently. Export as H.264 MP4 with AAC audio.
+- Trim using the filmstrip handles or scrub and tap Set start or Set end. Add an audio file or take the sound from a second video stored in Photos or Files. The added track starts at the trim point. Switch picture, source audio and added sound on or off independently. Export as H.264 MP4 with AAC audio.
 - Session history holds outputs in memory until reload. Download files before leaving.
 - The production service worker caches the app and the single-threaded FFmpeg core (about 35 MB uncompressed). Allow the first load to finish online. Install on iPhone via Safari → Share → Add to Home Screen.
 
+## iPhone
+
+In Safari, choose a video from Photos or Files. Tap the picture to play or pause. The editor uses Web Audio for independent preview levels. Turning off Video produces black frames. Export size caps the longer edge at 1280 pixels for 720p or 1920 for 1080p. Choose Original for full resolution. Use Share on the result to save the MP4 to Photos when iOS offers Save Video.
+
+Pantools processes local files. The static site does not run YouTube downloaders.
+
 ## Development
 
-Use Node 24 and run `npm ci`, then `npm run dev`. For the installable version run `npm run build` and serve `dist/` at the site root over HTTPS or localhost.
+Use Node 24 and run `npm ci`, then `npm run dev`. For the installable version run `npm run build` and serve `dist/` at /pantools/ over HTTPS or localhost.
 
 For an offline smoke test, run `npm run preview -- --port 3000` after building, then `npm test` in another terminal. Install ffmpeg, ffprobe and Chromium first. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The test generates synthetic tones and video, disconnects the browser after the app is cached and verifies the exported streams.
 
@@ -17,4 +25,6 @@ For an offline smoke test, run `npm run preview -- --port 3000` after building, 
 
 Inline playback depends on the browser's codecs. Preview volume controls may be limited on iOS. The exported mix uses the selected levels. Keep the app in the foreground during export. Longer videos and high resolutions can exceed mobile memory or take a long time to encode.
 
-Before redistributing the bundled media engine, review the licenses and source distribution obligations of [FFmpeg and its codecs](https://github.com/ffmpegwasm/ffmpeg.wasm#license).
+## Credits
+
+The filmstrip and file helpers adapt [OsiVibe](https://github.com/JemaOS/osivibe/tree/6aa8c3ecc19c09035c6a4bd1af8632e064ed1a75/src/utils) by Jema Technology under the [MIT license](public/OSIVIBE-LICENSE.txt). See [third-party notices](public/NOTICES.txt) and the [FFmpeg core license](public/FFMPEG-LICENSE.txt).

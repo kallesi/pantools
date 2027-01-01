@@ -10,6 +10,7 @@ export type Mix = {
   sound?: File;
   volume: number;
   gain: number;
+  size: string;
 };
 
 export async function render(
@@ -81,7 +82,13 @@ export async function render(
         "volume=" + (original ? mix.volume : mix.gain),
       );
     } else args.push("-an");
-    const filters = ["scale=trunc(iw/2)*2:trunc(ih/2)*2"];
+    // Bound the long edge on phones while preserving portrait orientation.
+    const limit = mix.size === "720p" ? 1280 : 1920;
+    const filters = [
+      mix.size === "Original"
+        ? "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+        : `scale=w='min(iw,${limit})':h='min(ih,${limit})':force_original_aspect_ratio=decrease:force_divisible_by=2`,
+    ];
     if (!mix.picture) filters.push("drawbox=color=black:t=fill");
     args.push(
       "-vf",

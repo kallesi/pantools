@@ -26,10 +26,7 @@ function useURL(file?: File) {
   }, [file]);
   return url;
 }
-function stamp(t: number) {
-  return Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
-}
-
+import { filmstrip, formatTimeWithMs as stamp } from "./osivibe";
 export function Editor({
   file,
   mix,
@@ -43,20 +40,61 @@ export function Editor({
   const sound = useRef<HTMLAudioElement>(null);
   const url = useURL(file),
     track = useURL(mix.sound);
+  const [frames, setFrames] = useState<string[]>([]);
+  useEffect(() => filmstrip(file, setFrames), [file]);
   const [playing, play] = useState(false);
   const [time, tick] = useState(0);
   const [duration, setDuration] = useState(0);
   const [warning, warn] = useState("");
   const [start, end] = mix.trim;
+  const mixer = useRef<{
+    ctx: AudioContext;
+    source: GainNode;
+    extra: GainNode;
+  } | null>(null);
+  useEffect(
+    () => () => {
+      void mixer.current?.ctx.close();
+    },
+    [],
+  );
+  // iOS ignores HTMLMediaElement.volume. Create the graph on a user gesture.
+  function enableAudio() {
+    if (!mixer.current && window.AudioContext) {
+      const ctx = new AudioContext();
+      function connect(el: HTMLMediaElement, value: number) {
+        const gain = ctx.createGain();
+        gain.gain.value = value;
+        el.volume = 1;
+        ctx.createMediaElementSource(el).connect(gain).connect(ctx.destination);
+        return gain;
+      }
+      mixer.current = {
+        ctx,
+        source: connect(video.current!, mix.original ? mix.volume : 0),
+        extra: connect(sound.current!, mix.gain),
+      };
+    }
+    void mixer.current?.ctx.resume();
+  }
   useEffect(() => {
+    if (mixer.current) {
+      mixer.current.source.gain.value = mix.original ? mix.volume : 0;
+      mixer.current.extra.gain.value = mix.added ? mix.gain : 0;
+      return;
+    }
     video.current!.volume = mix.volume;
     sound.current!.volume = mix.gain;
-  }, [mix.volume, mix.gain, track]);
+  }, [mix.volume, mix.gain, mix.original, mix.added, track]);
   function toggle() {
     const v = video.current!;
-    if (v.paused)
+    if (v.paused) {
+      enableAudio();
+      if (v.currentTime < start || v.currentTime >= end - 0.02)
+        v.currentTime = start;
       v.play().catch(() => warn("This browser cannot play this video."));
-    else v.pause();
+      sync();
+    } else v.pause();
   }
   function sync() {
     const v = video.current!,
@@ -72,7 +110,10 @@ export function Editor({
       return;
     }
     a.currentTime = offset;
-    a.play().catch(() => {});
+    a.play().catch((e) => {
+      if (e.name !== "AbortError")
+        warn("Tap play again to start the added sound.");
+    });
   }
   useEffect(() => {
     if (duration) sync();
@@ -127,6 +168,7 @@ export function Editor({
   return (
     <section className="editor">
       <video
+        preload="auto"
         playsInline
         onClick={toggle}
         ref={video}
@@ -145,7 +187,6 @@ export function Editor({
         }
         onPlay={() => {
           play(true);
-          sync();
         }}
         onSeeked={sync}
         onPause={() => {
@@ -177,6 +218,7 @@ export function Editor({
         {stamp(time)}
       </div>
       <audio
+        preload="auto"
         ref={sound}
         src={track || undefined}
         onError={() => warn("Unable to preview this sound. Try MP3 or WAV.")}
@@ -205,12 +247,50 @@ export function Editor({
           }}
         >
           <Slider.Track className="rail">
+            <div className="frames">
+              {frames.map((src, i) => (
+                <img key={i} src={src} alt="" />
+              ))}
+            </div>
             <Slider.Range className="fill" />
+            <i
+              className="cursor"
+              style={{ left: (time / duration) * 100 + "%" }}
+            />
           </Slider.Track>
           <Slider.Thumb aria-label="Trim start" />
           <Slider.Thumb aria-label="Trim end" />
         </Slider.Root>
       )}
+      <div className="edits">
+        <button
+          disabled={time >= end - 0.01}
+          onClick={() => {
+            video.current!.pause();
+            change({ trim: [time, end] });
+          }}
+        >
+          Set start
+        </button>
+        <button
+          onClick={() => {
+            video.current!.pause();
+            video.current!.currentTime = 0;
+            change({ trim: [0, duration] });
+          }}
+        >
+          Reset trim
+        </button>
+        <button
+          disabled={time <= start + 0.01}
+          onClick={() => {
+            video.current!.pause();
+            change({ trim: [start, time] });
+          }}
+        >
+          Set end
+        </button>
+      </div>
       {row("picture", "Video")}
       {row("original", "Original audio", "volume")}
       {mix.sound && (
@@ -224,7 +304,7 @@ export function Editor({
         {mix.sound ? "Replace sound" : "Add sound"}
         <input
           type="file"
-          accept="audio/*,.m4a,.mp3,.wav"
+          accept="audio/*,video/*"
           onChange={(e) => {
             const sound = e.target.files?.[0];
             if (sound) {
@@ -237,6 +317,7 @@ export function Editor({
           }}
         />
       </label>
+      <small>Use an audio file or the sound from another video.</small>
     </section>
   );
 }

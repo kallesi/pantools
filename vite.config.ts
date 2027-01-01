@@ -4,7 +4,6 @@ import { VitePWA } from "vite-plugin-pwa";
 export default defineConfig({
   base: "/pantools/",
   optimizeDeps: { exclude: ["@ffmpeg/ffmpeg", "@ffmpeg/core"] },
-  worker: { format: "es" },
   plugins: [
     VitePWA({
       manifest: {
@@ -22,17 +21,6 @@ export default defineConfig({
         })),
       },
       workbox: {
-        globIgnores: ["**/ort-wasm-*", "**/speech.worker-*"],
-        runtimeCaching: [
-          {
-            urlPattern: /\/(ort-wasm-|speech\.worker-)/,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "pantools-speech",
-              expiration: { maxEntries: 6 },
-            },
-          },
-        ],
         globPatterns: ["**/*.{html,css,js,wasm,png,svg,woff2,txt}"],
         maximumFileSizeToCacheInBytes: 40000000,
       },

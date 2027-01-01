@@ -12,12 +12,6 @@ An installable React and TypeScript converter and video editor. Files stay in th
 - Session history holds outputs in memory until reload. Download files before leaving.
 - The production service worker caches the app and the single-threaded FFmpeg core (about 35 MB uncompressed). Allow the first load to finish online. Install on iPhone via Safari → Share → Add to Home Screen.
 
-## Captions
-
-Select a video or sound clip and tap CC beside the time display. Choose English or Chinese to match the speech and tap Generate captions. Keep Pantools in the foreground. Whisper Tiny runs in a worker on the device. The first run downloads roughly 65 MB of engine and model files from Pantools and Hugging Face. The files may need to download again if the browser clears its cache. No media leaves the device.
-
-Review the transcript and adjust each line’s start and end in project seconds. Whisper supplies segment timestamps. Long segments are split into shorter lines with estimated timings. Add line works without a model. Captions follow the clip when it moves, splits or trims. Hide excludes that clip’s captions from preview and export. SRT downloads the visible project captions. Export burns visible captions into the video, which requires re-encoding. Speech recognition does not translate between languages.
-
 ## Timeline
 
 Tap or drag across the ruler to seek. Select a clip and choose Split to cut it at the playhead. Duplicate places a copy after the clip, or layers it at the same time if a sound already reaches the end of the video. The magnet toggles snapping to clip boundaries and the playhead, plus edge and center alignment guides in the preview. Zoom up to 32× and use the scroll slider to pan. Tap the resolution beside Export to change the output size.
@@ -57,5 +51,3 @@ Run `node check-settings.mjs` after building to exercise update detection, offli
 Run `node check-gestures.mjs` against the local production preview to test touch gestures and verify video placement and sound timing in the downloaded MP4. Use `FALLBACK=1 node check-gestures.mjs` to exercise the compatibility encoder.
 
 Preview and timeline controls use [use-gesture](https://github.com/pmndrs/use-gesture) under the MIT license. See [third-party notices](public/NOTICES.txt).
-
-Run `node check-captions.mjs` to verify multilingual preview, SRT and burned-in MP4 timing. Use `FALLBACK=1` for FFmpeg or `WHISPER=1` for the network-dependent model test with synthetic speech. The latter requires FFmpeg with the flite filter.

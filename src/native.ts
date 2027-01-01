@@ -1,4 +1,3 @@
-import { paint, lineAt, timelineCues } from "./captions";
 import { isFull, pixels } from "./placement";
 import {
   AudioBufferSource,
@@ -83,7 +82,6 @@ export async function nativeExport(
   report: (percent: number) => void,
 ) {
   const { tracks } = mix;
-  const cues = timelineCues(tracks);
   const base = baseVideo(tracks);
   const duration = projectLength(tracks);
   const limit =
@@ -114,7 +112,6 @@ export async function nativeExport(
         : null;
     const video = single && (await inputs.get(single)!.getPrimaryVideoTrack());
     const copy =
-      !cues.length &&
       single &&
       video &&
       single.trim[0] === 0 &&
@@ -199,7 +196,6 @@ export async function nativeExport(
               ctx.drawImage(frame.value.canvas, x, y, w, h);
             }
           }
-          paint(ctx, lineAt(cues, at));
           await source.add(at, Math.min(1 / 30, duration - at));
           report(Math.floor((at / duration) * 95));
         }

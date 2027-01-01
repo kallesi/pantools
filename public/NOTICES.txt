@@ -303,8 +303,3 @@ SOFTWARE.
 OpenCut © 2025 OpenCut. MIT license, see OPENCUT-LICENSE.txt.
 https://github.com/OpenCut-app/editor/tree/85f41756d18d586377823eaac26117f3c8ccb9ba/apps/web/src
 Adapted command manager, split elements, timeline ruler, timeline snap and preview snap utilities.
-
-Caption tools adapt OpenCut's transcription worker and caption chunking (MIT, OPENCUT-LICENSE.txt).
-Transformers.js © Hugging Face, Apache 2.0. See TRANSFORMERS-LICENSE.txt.
-ONNX Runtime Web © Microsoft Corporation, MIT. See ONNX-LICENSE.txt.
-Whisper Tiny model by OpenAI (MIT), downloaded on demand from https://huggingface.co/Xenova/whisper-tiny

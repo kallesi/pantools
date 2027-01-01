@@ -1,8 +1,5 @@
-export type Cue = { text: string; start: number; end: number };
 import { full, type Box } from "./placement";
 export type Track = {
-  captions?: Cue[];
-  hideCaptions?: boolean;
   id: number;
   file: File;
   video: boolean;

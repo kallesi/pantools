@@ -1,5 +1,3 @@
-import { Captions } from "lucide-react";
-import { paint, timelineCues, lineAt } from "./captions";
 import type { SnapLine } from "./opencut/preview";
 import { type Box } from "./placement";
 import { useCanvasGestures } from "./gestures";
@@ -75,9 +73,6 @@ const Clip = memo(function Clip({
 
 // Keep the playback clock and media synchronization outside React renders.
 export function Player({
-  captionsOpen,
-  generating,
-  toggleCaptions,
   tracks,
   transport,
   onPlaying,
@@ -87,9 +82,6 @@ export function Player({
   place,
 }: {
   selected: number;
-  captionsOpen: boolean;
-  generating: boolean;
-  toggleCaptions: () => void;
   snapping: boolean;
   select: (id: number) => void;
   place: (id: number, box: Box) => void;
@@ -97,9 +89,6 @@ export function Player({
   transport: RefObject<Transport>;
   onPlaying: (v: boolean) => void;
 }) {
-  const overlay = useRef<HTMLCanvasElement>(null);
-  const cues = useRef<ReturnType<typeof timelineCues>>([]);
-  const shown = useRef("");
   const channels = useRef(new Map<number, Channel>()).current;
   const mixer = useRef<Mixer | null>(null);
   const seek = useRef<HTMLInputElement>(null),
@@ -164,13 +153,6 @@ export function Player({
     );
     time.current!.textContent = stamp(position);
     const activeAt = Math.min(position, total - 0.001);
-    const line = lineAt(cues.current, activeAt);
-    if (overlay.current && shown.current !== line) {
-      const ctx = overlay.current.getContext("2d")!;
-      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      paint(ctx, line);
-      shown.current = line;
-    }
     // Audio runs independently, so fully covered pictures can stay paused.
     let covered = false;
     for (let i = list.length - 1; i >= 0; i--) {
@@ -281,8 +263,6 @@ export function Player({
   }
   useLayoutEffect(() => {
     latest.current = tracks;
-    cues.current = timelineCues(tracks);
-    shown.current = " ";
     transport.current.seek = jump;
     transport.current.pause = pause;
     mixer.current?.levels(tracks);
@@ -314,7 +294,7 @@ export function Player({
     guides,
   );
   return (
-    <div className="viewer" inert={generating}>
+    <div className="viewer">
       <div
         className="screen"
         onClick={(e) => {
@@ -340,18 +320,6 @@ export function Player({
                 selected={t.id === selected && !playing && !loading}
               />
             ))}
-          {tracks.some((t) => t.captions?.length) && (
-            <canvas
-              ref={overlay}
-              className="captionPreview"
-              width={Math.round(
-                (960 * base.width) / Math.max(base.width, base.height),
-              )}
-              height={Math.round(
-                (960 * base.height) / Math.max(base.width, base.height),
-              )}
-            />
-          )}
           {lines.map(({ type, position }) => (
             <i
               key={type}
@@ -391,16 +359,6 @@ export function Player({
           onChange={(e) => jump(+e.target.value)}
         />
         <output ref={time} /> / {stamp(duration)}
-        <button
-          aria-label="Captions"
-          aria-pressed={captionsOpen}
-          onClick={() => {
-            pause();
-            toggleCaptions();
-          }}
-        >
-          <Captions />
-        </button>
       </div>
       {error && <small role="alert">{error}</small>}
     </div>

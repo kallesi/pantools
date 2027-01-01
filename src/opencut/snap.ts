@@ -1,3 +1,4 @@
+import type { Bookmark } from "./bookmarks";
 // Adapted from OpenCut lib/timeline/snap-utils.ts (MIT, see public/OPENCUT-LICENSE.txt)
 export interface SnapPoint {
   time: number;
@@ -54,11 +55,13 @@ export function snapDelta(
   action: string,
   delta: number,
   unit: number,
+  bookmarks: Bookmark[],
 ) {
   const snapPoints: SnapPoint[] = [
     { time: playhead, type: "playhead" },
     { time: 0, type: "element-start" },
   ];
+  for (const { time } of bookmarks) snapPoints.push({ time, type: "bookmark" });
   for (const other of tracks)
     if (other.id !== t.id) {
       snapPoints.push(

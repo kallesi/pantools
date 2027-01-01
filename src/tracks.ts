@@ -1,3 +1,5 @@
+import type { Format } from "./opencut/canvas";
+import type { Bookmark } from "./opencut/bookmarks";
 import { full, type Box } from "./placement";
 export type Track = {
   id: number;
@@ -12,8 +14,16 @@ export type Track = {
   audible: boolean;
   gain: number;
   box: Box;
+  fill?: boolean;
+  focus?: number;
 };
-export type Mix = { tracks: Track[]; size: string };
+export type Mix = {
+  tracks: Track[];
+  size: string;
+  format?: Format;
+  fps?: number;
+  bookmarks?: Bookmark[];
+};
 export const lengthOf = (t: Track) => t.trim[1] - t.trim[0];
 export const endOf = (t: Track) => t.start + lengthOf(t);
 export const projectLength = (tracks: Track[]) =>

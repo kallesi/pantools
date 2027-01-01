@@ -1,3 +1,4 @@
+import type { Bookmark } from "./opencut/bookmarks";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import {
   formatRulerLabel,
@@ -9,9 +10,13 @@ import type { Transport } from "./Player";
 
 export const Ruler = memo(function Ruler({
   duration,
+  bookmarks,
+  fps,
   clock,
 }: {
   duration: number;
+  bookmarks: Bookmark[];
+  fps: number;
   clock: Transport;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -23,7 +28,7 @@ export const Ruler = memo(function Ruler({
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, []);
-  const fps = 30;
+
   const { tickIntervalSeconds: tick, labelIntervalSeconds } = getRulerConfig({
     zoomLevel: width / duration,
     fps,
@@ -58,6 +63,18 @@ export const Ruler = memo(function Ruler({
           );
         },
       )}
+      {bookmarks
+        .filter((b) => b.time <= duration)
+        .map(({ time }) => (
+          <button
+            key={time}
+            aria-label={"Jump to marker " + time.toFixed(2)}
+            className="beatMarker"
+            style={{ left: (time / duration) * 100 + "%" }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => clock.seek(time)}
+          />
+        ))}
     </div>
   );
 });

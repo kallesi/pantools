@@ -1,3 +1,4 @@
+import type { Bookmark } from "./opencut/bookmarks";
 import { snapPosition, type SnapLine } from "./opencut/preview";
 import { snapDelta } from "./opencut/snap";
 import { useRef } from "react";
@@ -152,6 +153,7 @@ export function useLaneGestures(
   tracks: Track[],
   snapping: boolean,
   time: () => number,
+  bookmarks: Bookmark[],
 ) {
   const state = useRef<Slide | null>(null);
   return useDrag(
@@ -191,7 +193,7 @@ export function useLaneGestures(
       const [a, b] = t.trim;
       const raw = Math.round((xy[0] - initial[0]) * g.unit * 100) / 100;
       const delta = snapping
-        ? snapDelta(tracks, t, g.playhead, g.action, raw, g.unit)
+        ? snapDelta(tracks, t, g.playhead, g.action, raw, g.unit, bookmarks)
         : raw;
       const min = Math.min(0.05, lengthOf(t));
       if (g.action === "left") {

@@ -1,5 +1,6 @@
+import { dimensions, cropFor } from "./opencut/canvas";
 import { isFull, pixels } from "./placement";
-import { baseVideo } from "./tracks";
+
 import { FFmpeg, FFFSType } from "@ffmpeg/ffmpeg";
 import coreURL from "@ffmpeg/core?url";
 import wasmURL from "@ffmpeg/core/wasm?url";
@@ -25,14 +26,9 @@ async function probe(engine: FFmpeg, t: Track) {
 }
 
 async function compose(engine: FFmpeg, mix: Mix) {
-  const base = baseVideo(mix.tracks);
   const duration = projectLength(mix.tracks);
-  const limit =
-    mix.size === "Original" ? Infinity : mix.size === "720p" ? 1280 : 1920;
-  const ratio = Math.min(1, limit / Math.max(base.width, base.height));
-  const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
-  const w = even(base.width * ratio),
-    h = even(base.height * ratio);
+  const { width: w, height: h } = dimensions(mix);
+  const fps = mix.fps ?? 30;
   const inputs = mix.tracks.filter(
     (t) => t.start < duration && (t.picture || (t.audible && t.gain)),
   );
@@ -46,7 +42,8 @@ async function compose(engine: FFmpeg, mix: Mix) {
     isFull(visible[0].box) &&
     lengthOf(visible[0]) === duration;
   let copy = false;
-  if (!single) graph.push(`color=black:s=${w}x${h}:r=30:d=${duration}[bg0]`);
+  if (!single)
+    graph.push(`color=black:s=${w}x${h}:r=${fps}:d=${duration}[bg0]`);
   let layer = 0;
   for (const [i, t] of inputs.entries()) {
     const len = Math.min(lengthOf(t), duration - t.start);
@@ -74,6 +71,7 @@ async function compose(engine: FFmpeg, mix: Mix) {
     const stream = streams.find((s) => s.codec_type === "video");
     // Untouched compatible video can be remuxed when only audio changes.
     copy =
+      !mix.fps &&
       single &&
       t.trim[0] === 0 &&
       t.trim[1] === t.duration &&
@@ -83,7 +81,10 @@ async function compose(engine: FFmpeg, mix: Mix) {
       stream.pix_fmt === "yuv420p";
     if (copy) continue;
     const { x, y, w: width, h: height } = pixels(t.box, w, h);
-    const fit = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+    const crop = cropFor(t, width, height);
+    const fit = crop
+      ? `crop=${crop.width}:${crop.height}:${crop.left}:${crop.top}:exact=1,scale=${width}:${height},setsar=1`
+      : `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
     graph.push(`[${i}:v:0]${fit},setpts=PTS-STARTPTS+${t.start}/TB[v${i}]`);
     if (!single) {
       const position = x + ":" + y;
@@ -109,6 +110,8 @@ async function compose(engine: FFmpeg, mix: Mix) {
   if (copy) args.push("-c:v", "copy");
   else
     args.push(
+      "-r",
+      String(fps),
       "-c:v",
       "libx264",
       "-preset",

@@ -1,3 +1,4 @@
+import { dimensions, cropFor } from "./opencut/canvas";
 import { isFull, pixels } from "./placement";
 import {
   AudioBufferSource,
@@ -84,11 +85,8 @@ export async function nativeExport(
   const { tracks } = mix;
   const base = baseVideo(tracks);
   const duration = projectLength(tracks);
-  const limit =
-    mix.size === "Original" ? Infinity : mix.size === "720p" ? 1280 : 1920;
-  const scale = Math.min(1, limit / Math.max(base.width, base.height));
-  const width = Math.max(2, Math.round((base.width * scale) / 2) * 2),
-    height = Math.max(2, Math.round((base.height * scale) / 2) * 2);
+  const { width, height } = dimensions(mix);
+  const fps = mix.fps ?? 30;
   const inputs = new Map(tracks.map((t) => [t, inputFor(t.file)]));
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat(), target });
@@ -112,6 +110,7 @@ export async function nativeExport(
         : null;
     const video = single && (await inputs.get(single)!.getPrimaryVideoTrack());
     const copy =
+      !mix.fps &&
       single &&
       video &&
       single.trim[0] === 0 &&
@@ -128,7 +127,7 @@ export async function nativeExport(
     const bitrate = Math.min(32e6, Math.max(1.5e6, width * height * 5));
     if (
       !copy &&
-      !(await canEncodeVideo("avc", { width, height, bitrate, frameRate: 30 }))
+      !(await canEncodeVideo("avc", { width, height, bitrate, frameRate: fps }))
     )
       throw Error("Native AVC unavailable");
     if (sounds.length) await ensureAAC();
@@ -157,20 +156,21 @@ export async function nativeExport(
       canvas.height = height;
       const ctx = canvas.getContext("2d", { alpha: false })!;
       const source = new CanvasSource(canvas, { codec: "avc", bitrate });
-      output.addVideoTrack(source, { frameRate: 30 });
+      output.addVideoTrack(source, { frameRate: fps });
       for (const t of visible) {
         const track = await inputs.get(t)!.getPrimaryVideoTrack();
         if (!track || !(await track.canDecode()))
           throw Error("Native video decoding unavailable");
         const { x, y, w, h } = pixels(t.box, width, height);
         const timestamps = function* () {
-          for (let n = Math.ceil(t.start * 30); n / 30 < endOf(t); n++)
-            yield t.trim[0] + n / 30 - t.start;
+          for (let n = Math.ceil(t.start * fps); n / fps < endOf(t); n++)
+            yield t.trim[0] + n / fps - t.start;
         };
         const frames = new CanvasSink(track, {
           width: Math.min(width, w),
           height: Math.min(height, h),
-          fit: "contain",
+          crop: cropFor(t, w, h),
+          fit: t.fill ? "fill" : "contain",
           poolSize: 2,
         }).canvasesAtTimestamps(timestamps());
         layers.push({
@@ -183,9 +183,9 @@ export async function nativeExport(
         });
       }
       writeVideo = async () => {
-        for (let n = 0; n / 30 < duration; n++) {
+        for (let n = 0; n / fps < duration; n++) {
           signal.throwIfAborted();
-          const at = n / 30;
+          const at = n / fps;
           ctx.fillStyle = "#000";
           ctx.fillRect(0, 0, width, height);
           for (const { t, frames, x, y, w, h } of layers) {
@@ -196,7 +196,7 @@ export async function nativeExport(
               ctx.drawImage(frame.value.canvas, x, y, w, h);
             }
           }
-          await source.add(at, Math.min(1 / 30, duration - at));
+          await source.add(at, Math.min(1 / fps, duration - at));
           report(Math.floor((at / duration) * 95));
         }
         source.close();

@@ -2028,3 +2028,171 @@ nav button[aria-pressed="true"] {
 .layer .frames:after {
   background: linear-gradient(#000a, transparent 90%);
 }
+.studio .playback {
+  gap: 5px;
+  padding-inline: 8px;
+}
+.studio .playback button {
+  min-width: 32px;
+  height: 38px;
+  padding: 4px;
+}
+.studio .playback .beatButton {
+  color: #ffcb72;
+}
+.studio .playback .formatButton {
+  font-size: 11px;
+  font-weight: 650;
+}
+.studio .playback .formatButton[aria-pressed="true"] {
+  color: var(--accent);
+}
+.studio .playback .formatButton svg {
+  width: 21px;
+  height: 21px;
+}
+.safeZone {
+  position: absolute;
+  inset: 12% 16% 22% 6%;
+  pointer-events: none;
+  border: 1px dashed #ffffffbb;
+  box-shadow: 0 0 0 100vmax #06081266;
+}
+.scaleRuler .beatMarker {
+  position: absolute;
+  bottom: 0;
+  height: 24px;
+  width: 18px;
+  margin-left: -9px;
+  padding: 0;
+  touch-action: manipulation;
+  z-index: 4;
+  background: transparent;
+}
+.beatMarker:after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 12px;
+  background: #ffca66;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%);
+  filter: drop-shadow(0 1px 2px black);
+}
+.cutWorkspace:has(.canvasPanel) > :not(.canvasPanel) {
+  visibility: hidden;
+}
+.canvasPanel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  z-index: 7;
+  background: var(--card);
+  font-size: 13px;
+}
+.canvasTitle,
+.formatRow,
+.fpsRow,
+.cropFocus {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.canvasPanel > .canvasTitle {
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.canvasTitle strong {
+  font-size: 15px;
+  letter-spacing: -0.3px;
+}
+.canvasTitle small {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sub);
+  font-size: 12px;
+}
+.canvasTitle svg {
+  width: 15px;
+  height: 15px;
+}
+.canvasPanel button {
+  background: #27292f;
+  min-height: 38px;
+  gap: 5px;
+  font-size: 12px;
+  padding: 7px 12px;
+  border-radius: 8px;
+}
+.canvasPanel button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px #65e8c166;
+}
+.canvasPanel > .canvasTitle button:last-child,
+.cropFocus button {
+  color: var(--accent);
+  background: transparent;
+}
+.canvasOptions {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.canvasOptions > div {
+  flex-shrink: 0;
+}
+.formatRow button,
+.fpsRow button {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 2px;
+}
+.formatRow button {
+  flex-direction: column;
+  font-size: 10px;
+  gap: 4px;
+  min-height: 55px;
+  color: var(--sub);
+}
+.formatRow span {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.fpsRow,
+.cropFocus,
+.canvasPanel p {
+  color: var(--sub);
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.45;
+}
+.fpsRow span {
+  margin-right: 5px;
+}
+.cropFocus input {
+  min-width: 0;
+  flex: 1;
+  height: 38px;
+}
+@media (max-width: 370px) {
+  .studio .playback {
+    gap: 2px;
+    padding-inline: 4px;
+    font-size: 10px;
+  }
+  .canvasPanel button {
+    padding-inline: 6px;
+  }
+  .formatRow button {
+    padding-inline: 1px;
+  }
+}

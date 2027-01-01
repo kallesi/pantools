@@ -1,3 +1,6 @@
+import { CanvasPanel } from "./CanvasPanel";
+import { toggleBookmarkInArray, isBookmarkAtTime } from "./opencut/bookmarks";
+import { BookmarkPlus, Ratio } from "lucide-react";
 import { EditSession, splitElement } from "./opencut/session";
 import { Ruler } from "./Ruler";
 import { Frames } from "./Frames";
@@ -64,6 +67,18 @@ export function Editor({
   function select(id: number) {
     session.selected = id;
     setSelected(id);
+  }
+  const [safe, setSafe] = useState(false);
+  const [canvasOpen, setCanvasOpen] = useState(false);
+  const bookmarks = mix.bookmarks ?? [];
+  function marker() {
+    const fps = mix.fps ?? 30;
+    const at = transport.current.time;
+    // A marker created at a different FPS must still be removable after seeking.
+    const frameTime = isBookmarkAtTime({ bookmarks, frameTime: at })
+      ? at
+      : Math.min(duration, Math.round(at * fps) / fps);
+    change({ bookmarks: toggleBookmarkInArray({ bookmarks, frameTime }) });
   }
   const [zoom, setZoom] = useState(1);
   const [scroll, setScroll] = useState(0);
@@ -278,6 +293,7 @@ export function Editor({
     tracks,
     snapping,
     () => transport.current.time,
+    bookmarks,
   );
   return (
     <div
@@ -285,6 +301,31 @@ export function Editor({
       onPointerDownCapture={(e) => session.down(e.pointerId)}
     >
       <Player
+        mix={mix}
+        safe={safe}
+        actions={
+          <>
+            <button
+              aria-label="Toggle beat marker"
+              title="Toggle beat marker"
+              className="beatButton"
+              onClick={marker}
+            >
+              <BookmarkPlus />
+            </button>
+            <button
+              aria-label="Canvas"
+              className="formatButton"
+              aria-pressed={canvasOpen}
+              onClick={() => {
+                transport.current.pause();
+                setCanvasOpen(!canvasOpen);
+              }}
+            >
+              {mix.format ?? <Ratio />}
+            </button>
+          </>
+        }
         snapping={snapping}
         selected={t.id}
         select={(id) => {
@@ -307,6 +348,17 @@ export function Editor({
         onPlaying={setPlaying}
       />
       <section className="cutWorkspace" inert={adding}>
+        {canvasOpen && (
+          <CanvasPanel
+            mix={mix}
+            track={t}
+            change={change}
+            patch={patch}
+            safe={safe}
+            toggle={() => setSafe(!safe)}
+            close={() => setCanvasOpen(false)}
+          />
+        )}
         <div className="cutBar">
           <button
             aria-label="Undo"
@@ -378,7 +430,12 @@ export function Editor({
               width: "calc(" + zoom * 100 + "% - " + (zoom - 1) * 58 + "px)",
             }}
           >
-            <Ruler duration={extent} clock={transport.current} />
+            <Ruler
+              bookmarks={bookmarks}
+              fps={mix.fps ?? 30}
+              duration={extent}
+              clock={transport.current}
+            />
             <div className="needle">
               <span
                 ref={(el) => {

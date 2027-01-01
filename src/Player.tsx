@@ -2,7 +2,8 @@ import type { SnapLine } from "./opencut/preview";
 import { type Box } from "./placement";
 import { useCanvasGestures } from "./gestures";
 import { Mixer } from "./sound";
-import { baseVideo } from "./tracks";
+import type { Mix } from "./tracks";
+import { dimensions } from "./opencut/canvas";
 import {
   memo,
   useEffect,
@@ -59,7 +60,22 @@ const Clip = memo(function Clip({
         height: track.box.scale * 100 + "%",
       }}
     >
-      <video muted playsInline preload="metadata" ref={ref} />
+      <video
+        muted
+        playsInline
+        preload="metadata"
+        ref={ref}
+        style={{
+          objectFit: track.fill ? "cover" : "contain",
+          objectPosition: track.fill
+            ? (track.focus ?? 0.5) * 100 +
+              "% " +
+              (track.focus ?? 0.5) * 100 +
+              "%"
+            : "center",
+          background: "black",
+        }}
+      />
       {selected && (
         <div className="boundingBox">
           {["nw", "ne", "sw", "se"].map((corner) => (
@@ -74,6 +90,9 @@ const Clip = memo(function Clip({
 // Keep the playback clock and media synchronization outside React renders.
 export function Player({
   tracks,
+  mix,
+  safe,
+  actions,
   transport,
   onPlaying,
   snapping,
@@ -82,6 +101,9 @@ export function Player({
   place,
 }: {
   selected: number;
+  mix: Mix;
+  safe: boolean;
+  actions: React.ReactNode;
   snapping: boolean;
   select: (id: number) => void;
   place: (id: number, box: Box) => void;
@@ -105,7 +127,7 @@ export function Player({
   const [error, warn] = useState("");
   const [loading, prepare] = useState(false);
   const latest = useRef(tracks);
-  const base = baseVideo(tracks);
+  const base = dimensions(mix);
   const duration = projectLength(tracks);
   function pause() {
     cancelAnimationFrame(clock.frame);
@@ -320,6 +342,7 @@ export function Player({
                 selected={t.id === selected && !playing && !loading}
               />
             ))}
+          {safe && <div aria-hidden="true" className="safeZone" />}
           {lines.map(({ type, position }) => (
             <i
               key={type}
@@ -359,6 +382,7 @@ export function Player({
           onChange={(e) => jump(+e.target.value)}
         />
         <output ref={time} /> / {stamp(duration)}
+        {actions}
       </div>
       {error && <small role="alert">{error}</small>}
     </div>

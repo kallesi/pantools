@@ -8,9 +8,17 @@ An installable React and TypeScript converter and video editor. Files stay in th
 - Select several videos to lay them end to end. Add video appends clips. Select a track, open Position and edit Start (s) or choose At playhead to overlap clips. The last visible layer covers earlier ones. Open Layer to use Inset for picture-in-picture or To front to reorder.
 - Add sound accepts multiple audio files or local videos. New sounds start together at the playhead. Trim each track using the handles or Set start and Set end. Open Audio to set the level. Tap the speaker beside any track to mute it. The meter below each speaker shows live levels. Added sounds up to three minutes long also show a waveform. Audio stops at the last video frame.
 - Back retains the project for this tab. Choose Resume project to reopen it. Reloading discards edits.
-- Export as H.264 MP4 with AAC audio. The editor remuxes untrimmed H.264 video when the source dimensions, pixel format and layout permit. Composite projects use a 30 fps canvas.
+- Export as H.264 MP4 with AAC audio. The editor remuxes untrimmed H.264 video when the source dimensions, pixel format and layout permit. Auto uses 30 fps for composites. Selecting an explicit frame rate re-encodes the video.
 - Session history holds outputs in memory until reload. Download files before leaving.
 - The production service worker caches the app and the single-threaded FFmpeg core (about 35 MB uncompressed). Allow the first load to finish online. Install on iPhone via Safari → Share → Add to Home Screen.
+
+## Reels
+
+Tap Canvas beside the bookmark icon under the preview. Choose Reels (9:16), Feed (4:5), Square (1:1), Wide (16:9), or Auto for the source aspect ratio. The format and export frame rate apply to the entire project. Fit and Fill apply to the selected video clip. Choose Fill and drag the focus slider to frame a subject off-center. Safe area shows an approximate overlay for social app controls, visible only in preview.
+
+With a preset, 720p and 1080p set the shorter edge to 720 or 1080 pixels. Reels at 1080p produces 1080 × 1920. Original keeps the first video’s longest edge. Without a preset, 720p and 1080p cap the longest edge at 1280 and 1920.
+
+Tap the bookmark icon during playback to mark a beat. Tap the gold marker on the ruler to seek there, then Split to cut the selected clip. Tap the bookmark icon at a marker to remove it. With snapping enabled, dragged clips and trim handles snap to markers. Markers stay at their project times as clips move, and never appear in the export.
 
 ## Timeline
 
@@ -20,7 +28,7 @@ Undo and redo retain up to 60 edits per project, including changes made before r
 
 ## iPhone
 
-In Safari, choose a video from Photos or Files. Use Play below the preview. While paused, tap a visible video to select it. Drag the picture to reposition it or pinch with two fingers to scale around their midpoint. You can also drag a corner or open Layer for the scale slider and Reset. Drag a clip horizontally in the timeline to change its start. Drag its edge handles to trim without changing playback speed. The editor uses Web Audio for independent preview levels. Turning off Video reveals the layer underneath, or black when no layer is visible. Export size caps the longer edge at 1280 pixels for 720p or 1920 for 1080p. Choose Original for full resolution. Use Share on the result to save the MP4 to Photos when iOS offers Save Video.
+In Safari, choose a video from Photos or Files. Use Play below the preview. While paused, tap a visible video to select it. Drag the picture to reposition it or pinch with two fingers to scale around their midpoint. You can also drag a corner or open Layer for the scale slider and Reset. Drag a clip horizontally in the timeline to change its start. Drag its edge handles to trim without changing playback speed. The editor uses Web Audio for independent preview levels. Turning off Video reveals the layer underneath, or black when no layer is visible. Use Share on the result to save the MP4 to Photos when iOS offers Save Video.
 
 Pantools processes local files. The static site does not run YouTube downloaders.
 
@@ -38,7 +46,7 @@ Run `node check-cut.mjs` against the IPv4 production preview on port 3000 for sp
 
 ## Credits
 
-The editor adapts the MIT-licensed TypeScript [OpenCut editor](https://github.com/OpenCut-app/editor/tree/85f41756d18d586377823eaac26117f3c8ccb9ba/apps/web/src) by OpenCut. The command manager, split logic, timeline ruler, snap calculations and preview guides live in `src/opencut`. Pantools uses one clip per layer, a mobile React workspace and local media processing. See [OpenCut license](public/OPENCUT-LICENSE.txt).
+The editor adapts the MIT-licensed TypeScript [OpenCut editor](https://github.com/OpenCut-app/editor/tree/85f41756d18d586377823eaac26117f3c8ccb9ba/apps/web/src) by OpenCut. The canvas and FPS presets, bookmarks, command manager, split logic, timeline ruler, snap calculations and preview guides live in `src/opencut`. Pantools uses one clip per layer, a mobile React workspace and local media processing. See [OpenCut license](public/OPENCUT-LICENSE.txt).
 
 The filmstrip and file helpers adapt [OsiVibe](https://github.com/JemaOS/osivibe/tree/6aa8c3ecc19c09035c6a4bd1af8632e064ed1a75/src/utils) by Jema Technology under the [MIT license](public/OSIVIBE-LICENSE.txt). See [third-party notices](public/NOTICES.txt) and the [FFmpeg core license](public/FFMPEG-LICENSE.txt).
 
@@ -51,3 +59,5 @@ Run `node check-settings.mjs` after building to exercise update detection, offli
 Run `node check-gestures.mjs` against the local production preview to test touch gestures and verify video placement and sound timing in the downloaded MP4. Use `FALLBACK=1 node check-gestures.mjs` to exercise the compatibility encoder.
 
 Preview and timeline controls use [use-gesture](https://github.com/pmndrs/use-gesture) under the MIT license. See [third-party notices](public/NOTICES.txt).
+
+Run `node check-reels.mjs` on the production preview to test markers, crop position, output dimensions and frame rate. Set `FALLBACK=1` to test FFmpeg.

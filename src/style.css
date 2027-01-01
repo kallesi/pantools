@@ -1005,3 +1005,84 @@ nav button[aria-pressed="true"] {
     grid-column: 1/-1;
   }
 }
+.settings .pref {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 0;
+  position: relative;
+  font-size: 14px;
+  font-weight: 550;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.pref > svg {
+  color: var(--sub);
+}
+.pref span {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.pref span svg {
+  width: 16px;
+}
+.pref:focus-within {
+  outline: 2px solid var(--accent);
+}
+.pref .switch {
+  background: var(--sub);
+  width: 42px;
+  padding: 3px;
+  border-radius: 20px;
+  transition: background 0.2s;
+}
+.switch::after {
+  content: "";
+  height: 20px;
+  width: 20px;
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.2s;
+}
+[aria-checked="true"] .switch {
+  background: var(--accent);
+}
+[aria-checked="true"] .switch::after {
+  transform: translateX(16px);
+}
+.settings [role="status"]:not(:empty) {
+  margin-top: 20px;
+  color: var(--sub);
+  font-size: 14px;
+}
+.settings .primary {
+  margin-top: 18px;
+}
+@media (max-width: 420px) {
+  .settings {
+    padding: 18px;
+  }
+  .tools button {
+    padding: 10px;
+  }
+  .bar {
+    gap: 4px;
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: rotate 1s linear infinite;
+  }
+}
+@keyframes rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}

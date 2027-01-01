@@ -25,6 +25,7 @@ import { render } from "./media";
 import { baseVideo, importTracks, type Mix } from "./tracks";
 import { Editor } from "./Editor";
 import { formatFileSize, getFileType } from "./osivibe";
+import { Settings, rates, sizes } from "./Settings";
 import "./style.css";
 
 const defaults: Mix = {
@@ -72,7 +73,20 @@ function App() {
   const [editing, mode] = useState(true);
   const [input, source] = useState("Video");
   const [format, target] = useState("MP3");
-  const [quality, rate] = useState("192 kbps");
+  const [quality, rate] = useState(
+    () => rates.find((r) => r === localStorage.mp3Rate) ?? "192 kbps",
+  );
+  const [size, setSize] = useState(
+    () => sizes.find((s) => s === localStorage.exportSize) ?? "720p",
+  );
+  function toggleTheme() {
+    localStorage.theme = dark ? "light" : "dark";
+    theme(!dark);
+  }
+  function setRate(s: string) {
+    localStorage.mp3Rate = s;
+    rate(s);
+  }
   const [file, choose] = useState<File>();
   const [drag, over] = useState(false);
   const [mix, setMix] = useState(defaults);
@@ -100,7 +114,7 @@ function App() {
     over(false);
     try {
       const tracks = await importTracks(files, true, 0);
-      setMix({ ...defaults, tracks });
+      setMix({ size, tracks });
       open(true);
     } catch {
       warn(
@@ -227,15 +241,22 @@ function App() {
                 </Dialog.Portal>
               </Dialog.Root>
               <i />
-              <button
-                aria-label="Toggle theme"
-                onClick={() => {
-                  localStorage.theme = dark ? "light" : "dark";
-                  theme(!dark);
-                }}
-              >
+              <button aria-label="Toggle theme" onClick={toggleTheme}>
                 {dark ? <Sun /> : <Moon />}
               </button>
+              <Settings
+                dark={dark}
+                toggle={toggleTheme}
+                size={size}
+                setSize={(s) => {
+                  localStorage.exportSize = s;
+                  setSize(s);
+                }}
+                quality={quality}
+                setRate={setRate}
+                hasWork={!!(mix.tracks.length || file || history.length)}
+                disabled={busy || loading}
+              />
             </div>
           </div>
         </header>
@@ -369,8 +390,8 @@ function App() {
                   <Select
                     label="Audio quality"
                     value={quality}
-                    options={["128 kbps", "192 kbps", "256 kbps", "320 kbps"]}
-                    set={rate}
+                    options={rates}
+                    set={setRate}
                   />
                 ) : (
                   <span>PCM 16-bit</span>
@@ -456,7 +477,7 @@ function App() {
                   if (editor && file && !audio && !result && !mix.tracks.length)
                     void importTracks([file], true, 0)
                       .then((tracks) => {
-                        setMix({ ...defaults, tracks });
+                        setMix({ size, tracks });
                         open(true);
                       })
                       .catch(() => warn("Cannot preview this file."));

@@ -31,3 +31,9 @@ Inline playback depends on the browser's codecs. Preview volume controls may be 
 ## Credits
 
 The filmstrip and file helpers adapt [OsiVibe](https://github.com/JemaOS/osivibe/tree/6aa8c3ecc19c09035c6a4bd1af8632e064ed1a75/src/utils) by Jema Technology under the [MIT license](public/OSIVIBE-LICENSE.txt). See [third-party notices](public/NOTICES.txt) and the [FFmpeg core license](public/FFMPEG-LICENSE.txt).
+
+## Settings and updates
+
+Use the gear on the home screen to save dark mode, the size for new projects and MP3 quality. Tap Update app to check for a release. If one is available, choose Later to keep editing or Apply update and reload after saving your work. Reloading clears session files and edits.
+
+Run `node check-settings.mjs` after building to exercise update detection, offline behavior, deferral, activation and preference persistence against a temporary local server.

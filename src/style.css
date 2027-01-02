@@ -98,6 +98,14 @@ svg {
   flex-shrink: 0;
   stroke-width: 1.9;
 }
+/* iOS samples the document backdrop for its status bar. */
+:root:has(#root > header) {
+  transition-property: color;
+  background: var(--card);
+}
+#root:has(> header) {
+  background: var(--bg);
+}
 header {
   background: var(--card);
   border-bottom: 1px solid var(--line);
@@ -655,7 +663,9 @@ progress {
     padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
   header {
-    padding-top: env(safe-area-inset-top, 0px);
+    /* Keep controls below the iOS edge blur without shifting flat screens. */
+    --top-inset: env(safe-area-inset-top, 0px);
+    padding-top: calc(var(--top-inset) + min(18px, var(--top-inset)));
   }
 }
 html,

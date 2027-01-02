@@ -8,12 +8,14 @@ export function splitElement(element: Track, splitTime: number) {
   if (splitTime - effectiveStart < 0.01 || effectiveEnd - splitTime < 0.01)
     return;
   const relativeTime = splitTime - element.start;
-  const cut = element.trim[0] + relativeTime;
+  const cut = element.trim[0] + relativeTime * (element.speed ?? 1);
   return [
-    { ...element, trim: [element.trim[0], cut] },
+    { ...element, fadeOut: 0, audioOut: 0, trim: [element.trim[0], cut] },
     {
       ...element,
       id: clipId(),
+      fadeIn: 0,
+      audioIn: 0,
       start: splitTime,
       trim: [cut, element.trim[1]],
     },

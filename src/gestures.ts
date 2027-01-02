@@ -196,13 +196,26 @@ export function useLaneGestures(
         ? snapDelta(tracks, t, g.playhead, g.action, raw, g.unit, bookmarks)
         : raw;
       const min = Math.min(0.05, lengthOf(t));
+      const speed = t.speed ?? 1;
       if (g.action === "left") {
-        const d = clamp(delta, -Math.min(a, t.start), b - a - min);
-        edit(t, { trim: [a + d, b], start: t.start + d }, t.start + d);
+        const d = clamp(
+          delta,
+          -Math.min(a / speed, t.start),
+          (b - a) / speed - min,
+        );
+        edit(t, { trim: [a + d * speed, b], start: t.start + d }, t.start + d);
       } else if (g.action === "right") {
-        const visibleEnd = Math.min(b, a + extent - t.start);
-        const end = clamp(visibleEnd + delta, a + min, t.duration);
-        edit(t, { trim: [a, end] }, t.start + Math.max(0, end - a - 0.04));
+        const visibleEnd = Math.min(b, a + (extent - t.start) * speed);
+        const end = clamp(
+          visibleEnd + delta * speed,
+          a + min * speed,
+          t.duration,
+        );
+        edit(
+          t,
+          { trim: [a, end] },
+          t.start + Math.max(0, (end - a) / speed - 0.04),
+        );
       } else {
         const start = clamp(
           t.start + delta,

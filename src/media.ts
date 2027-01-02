@@ -1,3 +1,5 @@
+import { timelineCues, lineAt, paint } from "./captions";
+import { composited, rate, fades } from "./effects";
 import { dimensions, cropFor } from "./opencut/canvas";
 import { isFull, pixels } from "./placement";
 
@@ -35,9 +37,14 @@ async function compose(engine: FFmpeg, mix: Mix) {
   const args: string[] = [],
     graph: string[] = [],
     audio: string[] = [];
+  const cues = timelineCues(mix.tracks);
   const visible = inputs.filter((t) => t.picture);
   const single =
     visible.length === 1 &&
+    !visible[0].still &&
+    !visible[0].fadeIn &&
+    !visible[0].fadeOut &&
+    (visible[0].opacity ?? 1) === 1 &&
     visible[0].start === 0 &&
     isFull(visible[0].box) &&
     lengthOf(visible[0]) === duration;
@@ -47,23 +54,38 @@ async function compose(engine: FFmpeg, mix: Mix) {
   let layer = 0;
   for (const [i, t] of inputs.entries()) {
     const len = Math.min(lengthOf(t), duration - t.start);
+    const speed = rate(t);
+    if (t.still) args.push("-loop", "1", "-framerate", String(fps));
     args.push(
       "-ss",
-      String(t.trim[0]),
+      String(t.still ? 0 : t.trim[0]),
       "-t",
-      String(len),
+      String(len * speed),
       "-i",
       "/media/" + pathFor(t),
     );
-    const streams = t.video ? await probe(engine, t) : [];
+    const streams = t.video && !t.still ? await probe(engine, t) : [];
     if (
       t.audible &&
       t.gain &&
       (!t.video || streams.some((s) => s.codec_type === "audio"))
     ) {
+      const { enter, exit, length } = fades(t, true);
+      const audioFilters = [
+        speed !== 1
+          ? "aresample=48000,asetrate=" +
+            Math.round(speed * 48000) +
+            ",aresample=48000"
+          : "",
+        enter ? "afade=t=in:st=0:d=" + enter : "",
+        exit ? "afade=t=out:st=" + (length - exit) + ":d=" + exit : "",
+      ]
+        .filter(Boolean)
+        .map((f) => f + ",")
+        .join("");
       const delay = Math.round(t.start * 1000);
       graph.push(
-        `[${i}:a:0]asetpts=PTS-STARTPTS,volume=${t.gain},adelay=${delay}:all=1[a${i}]`,
+        `[${i}:a:0]asetpts=PTS-STARTPTS,${audioFilters}volume=${t.gain},adelay=${delay}:all=1[a${i}]`,
       );
       audio.push(`[a${i}]`);
     }
@@ -72,6 +94,8 @@ async function compose(engine: FFmpeg, mix: Mix) {
     // Untouched compatible video can be remuxed when only audio changes.
     copy =
       !mix.fps &&
+      !composited(t) &&
+      !cues.length &&
       single &&
       t.trim[0] === 0 &&
       t.trim[1] === t.duration &&
@@ -84,8 +108,24 @@ async function compose(engine: FFmpeg, mix: Mix) {
     const crop = cropFor(t, width, height);
     const fit = crop
       ? `crop=${crop.width}:${crop.height}:${crop.left}:${crop.top}:exact=1,scale=${width}:${height},setsar=1`
-      : `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
-    graph.push(`[${i}:v:0]${fit},setpts=PTS-STARTPTS+${t.start}/TB[v${i}]`);
+      : `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=${t.still ? "black@0" : "black"},setsar=1`;
+    const { enter, exit, length } = fades(t);
+    const filters = [
+      t.still ? "format=rgba" : "",
+      fit,
+      t.flip ? "hflip" : "",
+      t.flipY ? "vflip" : "",
+      t.brightness || t.saturation || t.contrast
+        ? `eq=brightness=${(t.brightness ?? 0) * 0.5}:contrast=${1 + (t.contrast ?? 0)}:saturation=${1 + (t.saturation ?? 0)}`
+        : "",
+      "setpts=(PTS-STARTPTS)/" + speed,
+      enter || exit || t.opacity !== undefined ? "format=yuva420p" : "",
+      enter ? "fade=t=in:st=0:alpha=1:d=" + enter : "",
+      exit ? "fade=t=out:alpha=1:st=" + (length - exit) + ":d=" + exit : "",
+      (t.opacity ?? 1) < 1 ? "colorchannelmixer=aa=" + t.opacity : "",
+      "setpts=PTS+" + t.start + "/TB",
+    ].filter(Boolean);
+    graph.push("[" + i + ":v:0]" + filters.join(",") + "[v" + i + "]");
     if (!single) {
       const position = x + ":" + y;
       graph.push(
@@ -96,14 +136,46 @@ async function compose(engine: FFmpeg, mix: Mix) {
   }
   if (audio.length > 1)
     graph.push(audio.join("") + `amix=inputs=${audio.length}:normalize=0[mix]`);
-  if (graph.length) args.push("-filter_complex", graph.join(";"));
   const first = inputs.indexOf(visible[0]);
-  args.push(
-    "-t",
-    String(duration),
-    "-map",
-    copy ? first + ":v:0" : single ? "[v" + first + "]" : "[bg" + layer + "]",
-  );
+  let output = copy
+    ? first + ":v:0"
+    : single
+      ? "[v" + first + "]"
+      : "[bg" + layer + "]";
+  if (cues.length) {
+    // One transparent PNG per caption change. The concat demuxer holds each
+    // image until the next timestamp, avoiding a video decoder per subtitle.
+    const times = [
+      ...new Set([0, ...cues.flatMap((c) => [c.start, c.end]), duration]),
+    ].sort((a, b) => a - b);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d")!;
+    const manifest: string[] = [];
+    for (const [i, time] of times.entries()) {
+      ctx.clearRect(0, 0, w, h);
+      paint(ctx, lineAt(cues, time), mix);
+      const blob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((b) =>
+          b ? resolve(b) : reject(Error("Caption render failed")),
+        ),
+      );
+      await engine.writeFile(
+        "cc" + i + ".png",
+        new Uint8Array(await blob.arrayBuffer()),
+      );
+      manifest.push("file cc" + i + ".png");
+      if (i + 1 < times.length)
+        manifest.push("duration " + (times[i + 1] - time).toFixed(6));
+    }
+    await engine.writeFile("cc.txt", manifest.join("\n") + "\n");
+    args.push("-f", "concat", "-i", "cc.txt");
+    graph.push(output + "[" + inputs.length + ":v]overlay=0:0[captioned]");
+    output = "[captioned]";
+  }
+  if (graph.length) args.push("-filter_complex", graph.join(";"));
+  args.push("-t", String(duration), "-map", output);
   if (audio.length)
     args.push("-map", audio.length === 1 ? audio[0] : "[mix]", "-c:a", "aac");
   else args.push("-an");

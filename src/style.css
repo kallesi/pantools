@@ -2196,3 +2196,186 @@ nav button[aria-pressed="true"] {
     padding-inline: 1px;
   }
 }
+.picture img,
+.manualText {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  max-height: none;
+}
+.picture:has(img[hidden]) {
+  display: none;
+}
+.studio .dock {
+  grid-template-columns: 0.75fr 0.86fr 0.86fr 0.83fr 1fr 1.28fr;
+}
+.studio .dock button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+}
+@media (max-width: 370px) {
+  .studio .dock .export svg {
+    display: none;
+  }
+}
+@media (min-width: 850px), (orientation: landscape) and (max-height: 560px) {
+  .studio .dock {
+    grid-template-columns: 65px 80px 80px 80px 1fr 106px;
+  }
+}
+.creatorHead small {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cutWorkspace:has(.creator) > :not(.creator) {
+  visibility: hidden;
+}
+.creator {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  background: var(--card);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  font-size: 13px;
+}
+.creatorHead,
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.creatorHead {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 12px;
+}
+.creatorHead strong {
+  font-size: 15px;
+  letter-spacing: -0.3px;
+}
+.creatorHead small {
+  flex: 1;
+  color: var(--sub);
+}
+.creatorHead button {
+  padding: 10px 6px;
+  color: var(--accent);
+}
+.creatorScroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+.toolGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.toolGrid button,
+.toolGrid label,
+.toolRow button {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  background: #282a32;
+  min-height: 40px;
+  font-size: 12px;
+  padding: 7px;
+}
+.toolGrid button,
+.toolGrid label {
+  position: relative;
+  flex-direction: column;
+  text-align: center;
+  min-height: 70px;
+  font-size: 11px;
+  padding: 4px;
+}
+.toolGrid input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+}
+.toolGrid svg {
+  color: var(--accent);
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.75;
+}
+.toolGrid :active,
+.toolRow button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.toolRow {
+  margin-bottom: 8px;
+  justify-content: space-between;
+}
+.toolRow button {
+  flex: 1;
+  white-space: nowrap;
+}
+.toolRow button.action {
+  background: var(--accent);
+  color: #08241e;
+}
+.toolRow svg {
+  width: 16px;
+  height: 16px;
+}
+.toolRow input {
+  flex: 1;
+  min-width: 0;
+  height: 39px;
+}
+.toolRow span {
+  min-width: 70px;
+}
+.toolRow output {
+  width: 46px;
+  color: var(--sub);
+  text-align: right;
+}
+.creator input:not([type="range"], [type="file"]) {
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 16px;
+  padding: 9px;
+  border-radius: 8px;
+  width: 100%;
+}
+.creator p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--sub);
+  margin: 7px 0 12px;
+}
+.cue {
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.cue button {
+  flex: none;
+}
+/* WebKit can hit-test the intrinsic file control beyond its grid cell. */
+.dock .add,
+.toolGrid label {
+  overflow: hidden;
+}
+.dock .add input,
+.toolGrid input {
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: none;
+}

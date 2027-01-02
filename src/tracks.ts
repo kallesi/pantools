@@ -1,8 +1,25 @@
+import { readPhoto } from "./effects";
+export type Cue = { start: number; end: number; text: string };
 import type { Format } from "./opencut/canvas";
 import type { Bookmark } from "./opencut/bookmarks";
 import { full, type Box } from "./placement";
 export type Track = {
   id: number;
+  still?: boolean;
+  speed?: number;
+  flip?: boolean;
+  flipY?: boolean;
+  opacity?: number;
+  fadeIn?: number;
+  fadeOut?: number;
+  audioIn?: number;
+  audioOut?: number;
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  captions?: Cue[];
+  hideCaptions?: boolean;
+
   file: File;
   video: boolean;
   duration: number;
@@ -21,10 +38,12 @@ export type Mix = {
   tracks: Track[];
   size: string;
   format?: Format;
+  titleStyle?: "Classic" | "Outline" | "Yellow";
+  titlePosition?: number;
   fps?: number;
   bookmarks?: Bookmark[];
 };
-export const lengthOf = (t: Track) => t.trim[1] - t.trim[0];
+export const lengthOf = (t: Track) => (t.trim[1] - t.trim[0]) / (t.speed ?? 1);
 export const endOf = (t: Track) => t.start + lengthOf(t);
 export const projectLength = (tracks: Track[]) =>
   Math.max(0, ...tracks.filter((t) => t.video).map(endOf));
@@ -44,6 +63,47 @@ export async function importTracks(
 ) {
   const tracks: Track[] = [];
   for (const file of files) {
+    if (video && file.type.startsWith("image/")) {
+      const img = await readPhoto(file);
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(
+        1,
+        2560 / Math.max(img.naturalWidth, img.naturalHeight),
+      );
+      canvas.width = Math.max(
+        2,
+        Math.round((img.naturalWidth * scale) / 2) * 2,
+      );
+      canvas.height = Math.max(
+        2,
+        Math.round((img.naturalHeight * scale) / 2) * 2,
+      );
+      canvas
+        .getContext("2d")!
+        .drawImage(img, 0, 0, canvas.width, canvas.height);
+      const png = await new Promise<Blob>((ok, no) =>
+        canvas.toBlob((b) => (b ? ok(b) : no(Error("Invalid photo")))),
+      );
+      tracks.push({
+        id: clipId(),
+        video: true,
+        still: true,
+        file: new File([png], file.name.replace(/\.[^.]+$/, "") + ".png", {
+          type: "image/png",
+        }),
+        duration: 60,
+        trim: [0, 3],
+        width: canvas.width,
+        height: canvas.height,
+        start,
+        box: full,
+        picture: true,
+        audible: false,
+        gain: 0,
+      });
+      start += 3;
+      continue;
+    }
     const el = document.createElement(video ? "video" : "audio");
     el.preload = "metadata";
     el.muted = true;

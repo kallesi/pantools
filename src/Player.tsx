@@ -1,3 +1,5 @@
+import { timelineCues, lineAt, paint } from "./captions";
+import { sourceTime, opacity, colorFilter, rate } from "./effects";
 import type { SnapLine } from "./opencut/preview";
 import { type Box } from "./placement";
 import { useCanvasGestures } from "./gestures";
@@ -23,7 +25,7 @@ export type Transport = {
   meters: Map<number, HTMLElement>;
   cursor?: HTMLSpanElement | null;
 };
-type Channel = { el: HTMLMediaElement; active: boolean };
+type Channel = { el: HTMLVideoElement | HTMLImageElement; active: boolean };
 const Clip = memo(function Clip({
   track,
   channels,
@@ -33,7 +35,7 @@ const Clip = memo(function Clip({
   track: Track;
   channels: Map<number, Channel>;
 }) {
-  const ref = useRef<HTMLVideoElement>(null);
+  const ref = useRef<HTMLVideoElement | HTMLImageElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!,
       url = URL.createObjectURL(track.file);
@@ -41,14 +43,23 @@ const Clip = memo(function Clip({
     const channel: Channel = { el, active: false };
     channels.set(track.id, channel);
     return () => {
-      el.pause();
+      if (el instanceof HTMLVideoElement) el.pause();
 
       channels.delete(track.id);
       el.removeAttribute("src");
-      el.load();
+      if (el instanceof HTMLVideoElement) el.load();
       URL.revokeObjectURL(url);
     };
   }, [track.file, track.id, channels]);
+  const focus = (track.focus ?? 0.5) * 100 + "%";
+  const mediaStyle: React.CSSProperties = {
+    objectFit: track.fill ? "cover" : "contain",
+    objectPosition: track.fill ? focus + " " + focus : "center",
+    background: track.still ? "transparent" : "black",
+    filter: colorFilter(track),
+    transform:
+      "scale(" + (track.flip ? -1 : 1) + "," + (track.flipY ? -1 : 1) + ")",
+  };
   return (
     <div
       data-clip={track.id}
@@ -60,22 +71,25 @@ const Clip = memo(function Clip({
         height: track.box.scale * 100 + "%",
       }}
     >
-      <video
-        muted
-        playsInline
-        preload="metadata"
-        ref={ref}
-        style={{
-          objectFit: track.fill ? "cover" : "contain",
-          objectPosition: track.fill
-            ? (track.focus ?? 0.5) * 100 +
-              "% " +
-              (track.focus ?? 0.5) * 100 +
-              "%"
-            : "center",
-          background: "black",
-        }}
-      />
+      {track.still ? (
+        <img
+          alt=""
+          ref={(el) => {
+            ref.current = el;
+          }}
+          style={mediaStyle}
+        />
+      ) : (
+        <video
+          muted
+          playsInline
+          preload="metadata"
+          ref={(el) => {
+            ref.current = el;
+          }}
+          style={mediaStyle}
+        />
+      )}
       {selected && (
         <div className="boundingBox">
           {["nw", "ne", "sw", "se"].map((corner) => (
@@ -127,13 +141,16 @@ export function Player({
   const [error, warn] = useState("");
   const [loading, prepare] = useState(false);
   const latest = useRef(tracks);
+  const overlay = useRef<HTMLCanvasElement>(null);
+  const captions = useRef({ mix, cues: timelineCues(tracks), line: "" });
+
   const base = dimensions(mix);
   const duration = projectLength(tracks);
   function pause() {
     cancelAnimationFrame(clock.frame);
     clock.pending = false;
     for (const c of channels.values()) {
-      c.el.pause();
+      if (c.el instanceof HTMLVideoElement) c.el.pause();
       c.active = false;
     }
     clock.run++;
@@ -175,6 +192,16 @@ export function Player({
     );
     time.current!.textContent = stamp(position);
     const activeAt = Math.min(position, total - 0.001);
+    if (overlay.current) {
+      const state = captions.current;
+      const line = lineAt(state.cues, activeAt);
+      if (state.line !== line) {
+        const ctx = overlay.current.getContext("2d")!;
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        paint(ctx, lineAt(state.cues, activeAt), state.mix);
+        state.line = line;
+      }
+    }
     // Audio runs independently, so fully covered pictures can stay paused.
     let covered = false;
     for (let i = list.length - 1; i >= 0; i--) {
@@ -185,6 +212,8 @@ export function Player({
       const show = inRange && t.picture && !covered;
       if (
         show &&
+        !t.still &&
+        opacity(t, activeAt) === 1 &&
         t.box.x <= 0 &&
         t.box.y <= 0 &&
         t.box.x + t.box.scale >= 1 &&
@@ -192,13 +221,16 @@ export function Player({
       )
         covered = true;
       const el = c.el;
+      if (show) el.style.opacity = String(opacity(t, activeAt));
       if (el.hidden === show) el.hidden = !show;
+      if (el instanceof HTMLImageElement) continue;
       if (!show) {
         if (c.active) el.pause();
         c.active = false;
         continue;
       }
-      const local = t.trim[0] + activeAt - t.start;
+      const local = sourceTime(t, activeAt);
+      if (el.playbackRate !== rate(t)) el.playbackRate = rate(t);
       if (
         (!c.active ||
           (!force &&
@@ -285,11 +317,12 @@ export function Player({
   }
   useLayoutEffect(() => {
     latest.current = tracks;
+    captions.current = { mix, cues: timelineCues(tracks), line: " " };
     transport.current.seek = jump;
     transport.current.pause = pause;
     mixer.current?.levels(tracks);
     if (!clock.pending) update(transport.current.time, true);
-  }, [tracks]);
+  }, [tracks, mix.titleStyle, mix.titlePosition, base.width, base.height]);
   useEffect(() => {
     const stop = () => {
       if (document.hidden) pause();
@@ -342,6 +375,18 @@ export function Player({
                 selected={t.id === selected && !playing && !loading}
               />
             ))}
+          {tracks.some((t) => t.captions?.length) && (
+            <canvas
+              className="manualText"
+              ref={overlay}
+              width={Math.round(
+                (960 * base.width) / Math.max(base.width, base.height),
+              )}
+              height={Math.round(
+                (960 * base.height) / Math.max(base.width, base.height),
+              )}
+            />
+          )}
           {safe && <div aria-hidden="true" className="safeZone" />}
           {lines.map(({ type, position }) => (
             <i

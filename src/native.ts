@@ -1,3 +1,13 @@
+import { timelineCues, lineAt, paint } from "./captions";
+import {
+  projectTime,
+  sourceTime,
+  opacity,
+  readPhoto,
+  composited,
+  colorFilter,
+  rate,
+} from "./effects";
 import { dimensions, cropFor } from "./opencut/canvas";
 import { isFull, pixels } from "./placement";
 import {
@@ -28,11 +38,7 @@ async function* mixed(tracks: Track[], duration: number, signal: AbortSignal) {
     .filter((t) => t.audible && t.gain && t.start < duration)
     .map((t) => ({
       t,
-      iter: parts(
-        t,
-        t.trim[0],
-        Math.min(t.trim[1], t.trim[0] + duration - t.start),
-      ),
+      iter: parts(t, t.trim[0], Math.min(t.trim[1], sourceTime(t, duration))),
       next: null as IteratorResult<Part> | null,
     }));
   try {
@@ -56,8 +62,7 @@ async function* mixed(tracks: Track[], duration: number, signal: AbortSignal) {
           if (s.next.done) break;
           const p = s.next.value;
           schedule(ctx, gain, t, p, -start, start, end);
-          if (t.start + p.timestamp + p.buffer.duration - t.trim[0] > end)
-            break;
+          if (projectTime(t, p.timestamp + p.buffer.duration) > end) break;
           s.next = null;
         }
       }
@@ -84,15 +89,19 @@ export async function nativeExport(
 ) {
   const { tracks } = mix;
   const base = baseVideo(tracks);
+  const cues = timelineCues(tracks);
   const duration = projectLength(tracks);
   const { width, height } = dimensions(mix);
   const fps = mix.fps ?? 30;
-  const inputs = new Map(tracks.map((t) => [t, inputFor(t.file)]));
+  const inputs = new Map(
+    tracks.filter((t) => !t.still).map((t) => [t, inputFor(t.file)]),
+  );
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat(), target });
   const layers: {
     t: Track;
-    frames: AsyncGenerator<WrappedCanvas | null, void, unknown>;
+    photo?: HTMLCanvasElement;
+    frames?: AsyncGenerator<WrappedCanvas | null, void, unknown>;
     x: number;
     y: number;
     w: number;
@@ -108,11 +117,16 @@ export async function nativeExport(
       isFull(visible[0].box)
         ? visible[0]
         : null;
-    const video = single && (await inputs.get(single)!.getPrimaryVideoTrack());
+    const video =
+      single &&
+      !single.still &&
+      (await inputs.get(single)!.getPrimaryVideoTrack());
     const copy =
+      !cues.length &&
       !mix.fps &&
       single &&
       video &&
+      !composited(single) &&
       single.trim[0] === 0 &&
       single.trim[1] === single.duration &&
       single.width === width &&
@@ -120,7 +134,7 @@ export async function nativeExport(
       (await video.getCodec()) === "avc";
     const sounds: Track[] = [];
     for (const t of tracks)
-      if (t.audible && t.gain && t.start < duration) {
+      if (!t.still && t.audible && t.gain && t.start < duration) {
         if (!t.video || (await inputs.get(t)!.getPrimaryAudioTrack()))
           sounds.push(t);
       }
@@ -158,13 +172,48 @@ export async function nativeExport(
       const source = new CanvasSource(canvas, { codec: "avc", bitrate });
       output.addVideoTrack(source, { frameRate: fps });
       for (const t of visible) {
+        if (colorFilter(t) !== "none" && !("filter" in ctx))
+          throw Error("Color filters need compatibility export");
+        if (t.still) {
+          const { x, y, w, h } = pixels(t.box, width, height);
+          const image = await readPhoto(t.file);
+          const photo = document.createElement("canvas");
+          photo.width = Math.min(w, width);
+          photo.height = Math.min(h, height);
+          const c = photo.getContext("2d")!;
+          const crop = cropFor(t, w, h) ?? {
+            left: 0,
+            top: 0,
+            width: t.width,
+            height: t.height,
+          };
+          const factor = Math.min(
+            photo.width / crop.width,
+            photo.height / crop.height,
+          );
+          const dw = crop.width * factor,
+            dh = crop.height * factor;
+          c.drawImage(
+            image,
+            crop.left,
+            crop.top,
+            crop.width,
+            crop.height,
+            (photo.width - dw) / 2,
+            (photo.height - dh) / 2,
+            dw,
+            dh,
+          );
+          layers.push({ photo, t, x, y, w, h });
+          continue;
+        }
         const track = await inputs.get(t)!.getPrimaryVideoTrack();
         if (!track || !(await track.canDecode()))
           throw Error("Native video decoding unavailable");
         const { x, y, w, h } = pixels(t.box, width, height);
         const timestamps = function* () {
           for (let n = Math.ceil(t.start * fps); n / fps < endOf(t); n++)
-            yield t.trim[0] + n / fps - t.start;
+            yield sourceTime(t, n / fps);
         };
         const frames = new CanvasSink(track, {
           width: Math.min(width, w),
@@ -188,14 +237,21 @@ export async function nativeExport(
           const at = n / fps;
           ctx.fillStyle = "#000";
           ctx.fillRect(0, 0, width, height);
-          for (const { t, frames, x, y, w, h } of layers) {
+          for (const { t, frames, photo, x, y, w, h } of layers) {
             if (at < t.start || at >= endOf(t)) continue;
-            const frame = await frames.next();
-            if (frame.value) {
-              ctx.fillRect(x, y, w, h);
-              ctx.drawImage(frame.value.canvas, x, y, w, h);
+            const frame = photo ?? (await frames!.next()).value?.canvas;
+            if (frame) {
+              ctx.save();
+              ctx.globalAlpha = opacity(t, at);
+              ctx.translate(x + (t.flip ? w : 0), y + (t.flipY ? h : 0));
+              ctx.scale(t.flip ? -1 : 1, t.flipY ? -1 : 1);
+              const filter = colorFilter(t);
+              if (filter !== "none") ctx.filter = filter;
+              ctx.drawImage(frame, 0, 0, w, h);
+              ctx.restore();
             }
           }
+          paint(ctx, lineAt(cues, at), mix);
           await source.add(at, Math.min(1 / fps, duration - at));
           report(Math.floor((at / duration) * 95));
         }
@@ -225,7 +281,7 @@ export async function nativeExport(
   } finally {
     if (started) await output.cancel().catch(() => {});
     for (const layer of layers)
-      void layer.frames.return(undefined).catch(() => {});
+      void layer.frames?.return(undefined).catch(() => {});
     for (const input of inputs.values()) input.dispose();
   }
 }

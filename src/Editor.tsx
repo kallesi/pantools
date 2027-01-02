@@ -1,3 +1,6 @@
+import { Tools } from "./Tools";
+import { rate } from "./effects";
+import { Blocks, Image as ImageIcon } from "lucide-react";
 import { CanvasPanel } from "./CanvasPanel";
 import { toggleBookmarkInArray, isBookmarkAtTime } from "./opencut/bookmarks";
 import { BookmarkPlus, Ratio } from "lucide-react";
@@ -57,7 +60,7 @@ export function Editor({
 }: {
   mix: Mix;
   session: EditSession;
-  change: (patch: Partial<Mix>) => void;
+  change: (next: Mix) => void;
   back: () => void;
   run: () => void;
   error: string;
@@ -69,6 +72,7 @@ export function Editor({
     setSelected(id);
   }
   const [safe, setSafe] = useState(false);
+  const [tools, showTools] = useState(false);
   const [canvasOpen, setCanvasOpen] = useState(false);
   const bookmarks = mix.bookmarks ?? [];
   function marker() {
@@ -114,7 +118,8 @@ export function Editor({
       if (
         (e.metaKey || e.ctrlKey) &&
         e.key.toLowerCase() === "z" &&
-        !(e.target instanceof HTMLInputElement)
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement)
       ) {
         e.preventDefault();
         history(e.shiftKey);
@@ -206,13 +211,11 @@ export function Editor({
   const previousCount = useRef(tracks.length);
   useLayoutEffect(() => {
     if (tracks.length > previousCount.current)
-      panel.current
-        ?.querySelector(".lane[aria-pressed=true]")
-        ?.scrollIntoView({
-          block: "nearest",
-          inline: "nearest",
-          behavior: "instant",
-        });
+      panel.current?.querySelector(".lane[aria-pressed=true]")?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+        behavior: "instant",
+      });
     previousCount.current = tracks.length;
   }, [tracks.length]);
   const videos = tracks.filter((c) => c.video);
@@ -234,7 +237,8 @@ export function Editor({
     const fromStart = values[0] !== t.trim[0] || values[1] === t.trim[1];
     patch({ trim: values });
     transport.current.seek(
-      t.start + (fromStart ? 0 : Math.max(0, values[1] - values[0] - 0.05)),
+      t.start +
+        (fromStart ? 0 : Math.max(0, (values[1] - values[0]) / rate(t) - 0.05)),
     );
   }
   function move(at: number) {
@@ -242,18 +246,21 @@ export function Editor({
     patch({ start });
     transport.current.seek(start);
   }
-  async function add(files: File[], video: boolean) {
+  async function add(files: File[], video: boolean, overlay = false) {
     if (!files.length) return;
     transport.current.pause();
     busy(true);
     warn("");
     try {
-      const at = video
-        ? duration
-        : transport.current.time >= duration
-          ? 0
-          : transport.current.time;
+      const at =
+        video && !overlay
+          ? duration
+          : transport.current.time >= duration
+            ? 0
+            : transport.current.time;
       const next = await importTracks(files, video, at);
+      if (overlay) next[0].box = inset;
+      showTools(false);
       change({ tracks: [...tracks, ...next] }, next[0].id);
       focus(next[0]);
     } catch {
@@ -328,6 +335,7 @@ export function Editor({
               aria-pressed={canvasOpen}
               onClick={() => {
                 transport.current.pause();
+                showTools(false);
                 setCanvasOpen(!canvasOpen);
               }}
             >
@@ -357,6 +365,17 @@ export function Editor({
         onPlaying={setPlaying}
       />
       <section className="cutWorkspace" inert={adding}>
+        {tools && (
+          <Tools
+            key={"tools-" + t.id}
+            {...{ mix, t, patch, change, add }}
+            clock={transport.current}
+            close={() => {
+              showTools(false);
+              setTool("Trim");
+            }}
+          />
+        )}
         {canvasOpen && (
           <CanvasPanel
             mix={mix}
@@ -456,6 +475,7 @@ export function Editor({
               <div className={"layer " + (c.video ? "" : "sound")} key={c.id}>
                 <button
                   className="mute"
+                  disabled={!!c.still}
                   aria-label={(c.audible ? "Mute " : "Unmute ") + c.file.name}
                   onClick={() =>
                     change({
@@ -465,7 +485,13 @@ export function Editor({
                     })
                   }
                 >
-                  {c.audible ? <Volume2 /> : <VolumeX />}
+                  {c.still ? (
+                    <ImageIcon />
+                  ) : c.audible ? (
+                    <Volume2 />
+                  ) : (
+                    <VolumeX />
+                  )}
                   <span className="meter" aria-hidden="true">
                     <i
                       ref={(el) => {
@@ -501,18 +527,20 @@ export function Editor({
                       </>
                     )}
                     {!c.video && <Waveform track={c} />}
-                    {c.video && (c === videos[0] || c === t) && (
+                    {c.video && !c.still && (c === videos[0] || c === t) && (
                       <Frames
                         file={c.file}
                         paused={playing || dragging}
                         range={[
                           c.trim[0] / c.duration,
-                          Math.min(lengthOf(c), extent - c.start) / c.duration,
+                          (Math.min(lengthOf(c), extent - c.start) * rate(c)) /
+                            c.duration,
                         ]}
                       />
                     )}
                     <span className="clipTitle">
                       {c.video ? c.picture ? <Film /> : <EyeOff /> : <Music2 />}
+                      {rate(c) !== 1 ? rate(c) + "× " : ""}
                       {c.file.name}
                     </span>
                   </span>
@@ -544,7 +572,7 @@ export function Editor({
             {(
               [
                 ["Trim", ScanLine],
-                ["Audio", AudioLines],
+                ...(!t.still ? [["Audio", AudioLines] as const] : []),
                 ["Position", MoveHorizontal],
                 ...(t.video ? [["Layer", Scaling] as const] : []),
               ] as const
@@ -615,7 +643,9 @@ export function Editor({
                 onValueCommit={commitTrim}
               >
                 <Slider.Track className="rail">
-                  {t.video ? (
+                  {t.still ? (
+                    <span />
+                  ) : t.video ? (
                     <Frames file={t.file} paused={playing || dragging} />
                   ) : (
                     <Waveform track={t} full />
@@ -628,7 +658,8 @@ export function Editor({
               <div className="edits">
                 <button
                   onClick={() => {
-                    const local = start + transport.current.time - t.start;
+                    const local =
+                      start + (transport.current.time - t.start) * rate(t);
                     if (local >= 0 && local < end - 0.01) trim([local, end]);
                     else warn("Seek inside this clip to set the start.");
                   }}
@@ -640,7 +671,8 @@ export function Editor({
                 </button>
                 <button
                   onClick={() => {
-                    const local = start + transport.current.time - t.start;
+                    const local =
+                      start + (transport.current.time - t.start) * rate(t);
                     if (local > start + 0.01 && local <= t.duration)
                       trim([start, local]);
                     else warn("Seek inside this clip to set the end.");
@@ -748,13 +780,13 @@ export function Editor({
             onClick={() => transport.current.pause()}
           >
             {video ? <Film /> : <Music2 />}
-            {video ? "Add video" : "Add sound"}
+            {video ? "Media" : "Sound"}
             <input
               aria-label={video ? "Add video" : "Add sound"}
               type="file"
               multiple
               disabled={adding}
-              accept={video ? "video/*" : "audio/*,video/*"}
+              accept={video ? "video/*,image/*" : "audio/*,video/*"}
               onChange={(e) => {
                 void add(Array.from(e.target.files ?? []), video);
                 e.target.value = "";
@@ -762,6 +794,17 @@ export function Editor({
             />
           </label>
         ))}
+        <button
+          aria-pressed={tools}
+          onClick={() => {
+            transport.current.pause();
+            setCanvasOpen(false);
+            showTools(!tools);
+          }}
+        >
+          <Blocks />
+          Tools
+        </button>
         <label className="quality">
           {mix.size}
           <select

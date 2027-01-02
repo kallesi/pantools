@@ -123,7 +123,7 @@ function App() {
       open(true);
     } catch {
       warn(
-        "This video cannot be opened here. Try a MOV or MP4 with H.264 video.",
+        "Could not open this file. Try a photo, MOV or MP4 with H.264 video.",
       );
     } finally {
       setLoading(false);
@@ -212,9 +212,9 @@ function App() {
       <Editor
         session={session.current}
         mix={mix}
-        change={(patch) => {
+        change={(next) => {
           warn("");
-          setMix((m) => ({ ...m, ...patch }));
+          setMix(next);
         }}
         back={() => {
           warn("");
@@ -388,7 +388,7 @@ function App() {
                   {audio
                     ? "MP3, WAV, M4A, AAC, OGG, FLAC"
                     : editing
-                      ? "Select clips from Photos or Files"
+                      ? "Select photos or videos from your device"
                       : "MOV, MP4, M4V, WebM, MKV"}
                 </small>
                 <span className="primary">
@@ -404,7 +404,9 @@ function App() {
                 <input
                   aria-label="Choose file"
                   type="file"
-                  accept={audio ? "audio/*" : "video/*"}
+                  accept={
+                    editing ? "video/*,image/*" : audio ? "audio/*" : "video/*"
+                  }
                   multiple={editing}
                   onChange={(e) => {
                     void pickFiles(Array.from(e.target.files ?? []));

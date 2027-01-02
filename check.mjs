@@ -65,7 +65,7 @@ try {
       return connect.call(this, destination, ...args);
     };
   });
-  await p.goto("http://localhost:3000/pantools/");
+  await p.goto("http://127.0.0.1:3000/pantools/");
   await p.waitForTimeout(800);
 
   await p.setViewportSize({ width: 390, height: 844 });

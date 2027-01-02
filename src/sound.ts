@@ -1,3 +1,4 @@
+import { rate, sourceTime, projectTime, opacity, fades } from "./effects";
 import { Input, ALL_FORMATS, BlobSource, AudioBufferSink } from "mediabunny";
 import { type Track, endOf } from "./tracks";
 
@@ -101,14 +102,31 @@ export function schedule(
   at: number,
   end: number,
 ) {
-  const when = t.start + part.timestamp - t.trim[0];
+  const when = projectTime(t, part.timestamp);
   const begin = Math.max(t.start, at, when, ctx.currentTime - origin);
-  const stop = Math.min(endOf(t), end, when + part.buffer.duration);
+  const stop = Math.min(endOf(t), end, when + part.buffer.duration / rate(t));
   if (stop <= begin) return;
   const node = ctx.createBufferSource();
   node.buffer = part.buffer;
-  node.connect(output);
-  node.start(origin + begin, begin - when, stop - begin);
+  node.playbackRate.value = rate(t);
+  const { enter, exit } = fades(t, true);
+  if (enter || exit) {
+    const env = ctx.createGain();
+    node.connect(env).connect(output);
+    env.gain.setValueAtTime(
+      opacity(t, begin, true),
+      Math.max(0, origin + begin),
+    );
+    for (const time of [t.start + enter, endOf(t) - exit, stop]) {
+      if (time > begin && time <= stop)
+        env.gain.linearRampToValueAtTime(opacity(t, time, true), origin + time);
+    }
+  } else node.connect(output);
+  node.start(
+    Math.max(0, origin + begin),
+    Math.max(0, (begin - when) * rate(t)),
+    (stop - begin) * rate(t),
+  );
   return node;
 }
 
@@ -162,7 +180,7 @@ export class Mixer {
     await this.ctx.resume();
     if (token !== this.token) return false;
     const streams = tracks
-      .filter((t) => endOf(t) > at && t.start < end)
+      .filter((t) => !t.still && endOf(t) > at && t.start < end)
       .map((t) => {
         const gain = this.ctx.createGain();
         gain.gain.value = t.audible ? t.gain : 0;
@@ -173,8 +191,8 @@ export class Mixer {
         this.gains.set(t.id, gain);
         const iter = parts(
           t,
-          t.trim[0] + Math.max(0, at - t.start),
-          Math.min(t.trim[1], t.trim[0] + end - t.start),
+          sourceTime(t, Math.max(at, t.start)),
+          Math.min(t.trim[1], sourceTime(t, end)),
         );
         return { t, gain, iter };
       });
@@ -210,11 +228,10 @@ export class Mixer {
             this.nodes.add(node);
             node.onended = () => this.nodes.delete(node);
           }
-          const until =
-            t.start +
-            item.value.timestamp -
-            t.trim[0] +
-            item.value.buffer.duration;
+          const until = projectTime(
+            t,
+            item.value.timestamp + item.value.buffer.duration,
+          );
           while (
             token === this.token &&
             until > this.ctx.currentTime - origin + 1

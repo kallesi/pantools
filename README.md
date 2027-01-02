@@ -5,12 +5,22 @@
 An installable React and TypeScript converter and video editor. Files stay in the browser. The editor uses [Mediabunny](https://mediabunny.dev/), WebCodecs and Web Audio. [FFmpeg.wasm](https://ffmpegwasm.netlify.app/) handles file conversion and export when a browser lacks the required codecs. The interface uses Radix UI, Lucide, and Inter.
 
 - Extract MP3 or WAV from video, including MOV and MP4, or convert an audio file.
-- Select several videos to lay them end to end. Add video appends clips. Select a track, open Position and edit Start (s) or choose At playhead to overlap clips. The last visible layer covers earlier ones. Open Layer to use Inset for picture-in-picture or To front to reorder.
+- Select several videos to lay them end to end. Media appends videos or photos. Select a track, open Position and edit Start (s) or choose At playhead to overlap clips. The last visible layer covers earlier ones. Open Layer to use Inset for picture-in-picture or To front to reorder.
 - Add sound accepts multiple audio files or local videos. New sounds start together at the playhead. Trim each track using the handles or Set start and Set end. Open Audio to set the level. Tap the speaker beside any track to mute it. The meter below each speaker shows live levels. Added sounds up to three minutes long also show a waveform. Audio stops at the last video frame.
 - Back retains the project for this tab. Choose Resume project to reopen it. Reloading discards edits.
 - Export as H.264 MP4 with AAC audio. The editor remuxes untrimmed H.264 video when the source dimensions, pixel format and layout permit. Auto uses 30 fps for composites. Selecting an explicit frame rate re-encodes the video.
 - Session history holds outputs in memory until reload. Download files before leaving.
 - The production service worker caches the app and the single-threaded FFmpeg core (about 35 MB uncompressed). Allow the first load to finish online. Install on iPhone via Safari → Share → Add to Home Screen.
+
+## Quick edits
+
+Select a clip and tap Tools. Changes stay in memory for the current tab. Export and download before updating, reloading or closing Pantools. Only app preferences and the offline app cache persist.
+
+- Use Add overlay to place a photo or video at the playhead. Photos start at three seconds. Drag an edge to change their duration.
+- Speed changes playback from 0.25× to 4×. Audio pitch changes with speed. Other clips retain their start times.
+- Use Adjust for color and mirroring, Fades for independent audio and picture fades, or Transition to crossfade from the previous clip.
+- Detach audio makes a separate sound track. Voiceover requires microphone access. Choose Stop and add to insert the recording at its starting playhead position. Leaving the panel while recording discards it.
+- In Captions, tap Add line and type the words. Set the timing for each line and choose a shared style and height. Visible lines appear in the exported picture. Tap SRT for a separate subtitle file. There is no transcription.
 
 ## Reels
 
@@ -36,7 +46,7 @@ Pantools processes local files. The static site does not run YouTube downloaders
 
 Use Node 24 and run `npm ci`, then `npm run dev`. For the installable version run `npm run build` and serve `dist/` at /pantools/ over HTTPS or localhost.
 
-For an offline smoke test, run `npm run preview -- --port 3000` after building, then `npm test` in another terminal. Install ffmpeg, ffprobe and Chromium first. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The test generates synthetic tones and video, disconnects the browser after the app is cached and measures the live preview mix and verifies exported frequencies, picture-in-picture, sequencing, trimming and track switches.
+For an offline smoke test, run `npm run preview -- --host 127.0.0.1 --port 3000` after building, then `npm test` in another terminal. Install ffmpeg, ffprobe and Chromium first. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The test generates synthetic tones and video, disconnects the browser after the app is cached and measures the live preview mix and verifies exported frequencies, picture-in-picture, sequencing, trimming and track switches.
 
 ## Limitations
 
@@ -61,3 +71,5 @@ Run `node check-gestures.mjs` against the local production preview to test touch
 Preview and timeline controls use [use-gesture](https://github.com/pmndrs/use-gesture) under the MIT license. See [third-party notices](public/NOTICES.txt).
 
 Run `node check-reels.mjs` on the production preview to test markers, crop position, output dimensions and frame rate. Set `FALLBACK=1` to test FFmpeg.
+
+Run `node check-creator.mjs` and `FALLBACK=1 node check-creator.mjs` against the same preview for native and compatibility exports. These tests use a simulated microphone.
